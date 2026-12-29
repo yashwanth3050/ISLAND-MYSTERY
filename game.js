@@ -32,6 +32,7 @@ const locationExitBtn = document.getElementById("location-exit-btn");
 const objectiveText = document.getElementById("objective-text");
 const levelCompleteOverlay = document.getElementById("level-complete-overlay");
 const completeScore = document.getElementById("complete-score");
+const completeTitle = document.getElementById("complete-title");
 const completeClues = document.getElementById("complete-clues");
 const completeTime = document.getElementById("complete-time");
 const playAgainBtn = document.getElementById("play-again-btn");
@@ -105,6 +106,14 @@ function checkLevelCompletion() {
     state.levelComplete = true;
     state.running = false;
     statusText.textContent = "Complete";
+    if (completeTitle) {
+      completeTitle.textContent = state.level === 2
+        ? "🏆 Victory! Island Mystery Solved!"
+        : "🎉 Level 1 Complete!";
+    }
+    if (nextLevelBtn) {
+      nextLevelBtn.style.display = state.level === 1 ? "inline-block" : "none";
+    }
     completeScore.textContent = String(state.score);
     completeClues.textContent = `${state.cluesCollected} / ${state.totalClues}`;
     completeTime.textContent = formatTime(state.remainingTime);
@@ -1227,8 +1236,8 @@ function update(dt) {
   updateParticles(dt);
   updateHUD();
 
-  // Fail state when Level 2 countdown expires
-  if (state.level >= 2 && state.remainingTime <= 0 && !state.levelComplete) {
+  // Fail state when countdown expires on any level
+  if (state.remainingTime <= 0 && !state.levelComplete) {
     state.running = false;
     statusText.textContent = "Time Up";
     timeupScore.textContent = String(state.score);
