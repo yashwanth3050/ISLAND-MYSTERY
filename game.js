@@ -39,42 +39,408 @@ function update(dt) {
   state.elapsedTime += dt;
 }
 
-// Render the current frame
-function render() {
-  // 1. Clear canvas / ocean background
-  ctx.fillStyle = "#0e3a5c";
+// Deterministic pseudo-random generator so the island looks consistent every load
+function createRng(seed) {
+  let s = seed % 2147483647;
+  if (s <= 0) s += 2147483646;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+// Build an organic closed polygon path around (cx, cy)
+function buildIslandPoints(cx, cy, rx, ry, lobes, seed) {
+  const rng = createRng(seed);
+  const phases = Array.from({ length: lobes }, () => rng() * Math.PI * 2);
+  const amps = Array.from({ length: lobes }, (_, i) => (i === 0 ? 0.08 : 0.05) + rng() * 0.04);
+  const steps = 72;
+  const pts = [];
+
+  for (let i = 0; i < steps; i++) {
+    const angle = (i / steps) * Math.PI * 2;
+    let rMod = 1;
+    for (let k = 0; k < lobes; k++) {
+      rMod += Math.sin(angle * (k + 2) + phases[k]) * amps[k];
+    }
+    pts.push({
+      x: cx + Math.cos(angle) * rx * rMod,
+      y: cy + Math.sin(angle) * ry * rMod,
+    });
+  }
+  return pts;
+}
+
+function traceSmoothClosedPath(pts) {
+  ctx.beginPath();
+  const len = pts.length;
+  for (let i = 0; i < len; i++) {
+    const curr = pts[i];
+    const next = pts[(i + 1) % len];
+    const midX = (curr.x + next.x) / 2;
+    const midY = (curr.y + next.y) / 2;
+    if (i === 0) {
+      const prev = pts[len - 1];
+      ctx.moveTo((prev.x + curr.x) / 2, (prev.y + curr.y) / 2);
+    }
+    ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
+  }
+  ctx.closePath();
+}
+
+// Pre-generated island environment data
+const cx = CANVAS_WIDTH / 2;
+const cy = CANVAS_HEIGHT / 2;
+const worldRng = createRng(4207);
+
+const shallowPts = buildIslandPoints(cx, cy, 345, 225, 4, 101);
+const wetSandPts = buildIslandPoints(cx, cy, 298, 190, 4, 101);
+const beachPts = buildIslandPoints(cx, cy, 286, 180, 4, 101);
+const grassPts = buildIslandPoints(cx - 4, cy - 4, 226, 140, 4, 202);
+const highlandPts = buildIslandPoints(cx - 34, cy - 18, 128, 76, 3, 303);
+
+const sandSpeckles = Array.from({ length: 110 }, () => {
+  const angle = worldRng() * Math.PI * 2;
+  const dist = 0.72 + worldRng() * 0.25;
+  return {
+    x: cx + Math.cos(angle) * 280 * dist,
+    y: cy + Math.sin(angle) * 175 * dist,
+    r: 1 + worldRng() * 1.8,
+    alpha: 0.18 + worldRng() * 0.22,
+  };
+});
+
+const grassTufts = Array.from({ length: 55 }, () => {
+  const angle = worldRng() * Math.PI * 2;
+  const dist = worldRng() * 0.88;
+  return {
+    x: cx - 4 + Math.cos(angle) * 205 * dist,
+    y: cy - 4 + Math.sin(angle) * 124 * dist,
+    s: 3 + worldRng() * 3,
+  };
+});
+
+// Rocks (coastal and inland clusters)
+const rocks = [
+  { x: cx - 235, y: cy + 72, rx: 18, ry: 13, rot: 0.3, moss: true },
+  { x: cx - 214, y: cy + 88, rx: 11, ry: 8, rot: -0.2, moss: false },
+  { x: cx + 228, y: cy - 58, rx: 20, ry: 14, rot: -0.4, moss: true },
+  { x: cx + 248, y: cy - 40, rx: 10, ry: 8, rot: 0.5, moss: false },
+  { x: cx - 102, y: cy - 72, rx: 16, ry: 11, rot: 0.1, moss: true },
+  { x: cx - 80, y: cy - 82, rx: 9, ry: 7, rot: 0.6, moss: false },
+  { x: cx + 52, y: cy + 86, rx: 15, ry: 11, rot: -0.3, moss: true },
+  { x: cx + 128, y: cy + 12, rx: 12, ry: 9, rot: 0.2, moss: false },
+  { x: cx + 185, y: cy + 105, rx: 17, ry: 12, rot: -0.5, moss: false },
+  { x: cx - 165, y: cy - 118, rx: 14, ry: 10, rot: 0.4, moss: true },
+];
+
+// Leafy interior trees
+const forestTrees = [
+  { x: cx - 140, y: cy - 42, r: 24, shade: "#1f5f3a", light: "#358f55" },
+  { x: cx - 112, y: cy - 18, r: 20, shade: "#236940", light: "#3c9a5c" },
+  { x: cx - 158, y: cy + 4, r: 22, shade: "#1b5534", light: "#2f824d" },
+  { x: cx - 64, y: cy - 46, r: 26, shade: "#1e5b37", light: "#369156" },
+  { x: cx - 22, y: cy - 58, r: 21, shade: "#267044", light: "#41a263" },
+  { x: cx - 96, y: cy + 32, r: 23, shade: "#1d5836", light: "#338b52" },
+  { x: cx - 54, y: cy + 54, r: 19, shade: "#236940", light: "#3b985b" },
+  { x: cx - 134, y: cy + 52, r: 18, shade: "#1f5f3a", light: "#348d53" },
+  { x: cx + 16, y: cy - 68, r: 20, shade: "#246c41", light: "#3d9c5e" },
+  { x: cx + 48, y: cy - 44, r: 22, shade: "#1d5836", light: "#358f55" },
+  { x: cx + 116, y: cy - 62, r: 19, shade: "#22653d", light: "#3a9659" },
+  { x: cx + 148, y: cy - 28, r: 21, shade: "#1f5f3a", light: "#348d53" },
+  { x: cx + 10, y: cy + 72, r: 18, shade: "#236940", light: "#3d9c5e" },
+];
+
+// Palm trees along the beaches
+const palmTrees = [
+  { x: cx - 210, y: cy - 52, scale: 1.0, phase: 0.2 },
+  { x: cx - 238, y: cy - 12, scale: 0.85, phase: 1.4 },
+  { x: cx - 178, y: cy + 102, scale: 0.95, phase: 2.3 },
+  { x: cx + 178, y: cy - 92, scale: 1.0, phase: 0.9 },
+  { x: cx + 225, y: cy + 42, scale: 1.05, phase: 3.1 },
+  { x: cx + 150, y: cy + 112, scale: 0.9, phase: 2.0 },
+  { x: cx - 18, y: cy + 132, scale: 0.85, phase: 4.0 },
+];
+
+// Interior lagoon / pond
+const pond = { x: cx + 76, y: cy + 28, rx: 56, ry: 34 };
+
+function drawOcean() {
+  const oceanGrad = ctx.createRadialGradient(cx, cy, 120, cx, cy, 560);
+  oceanGrad.addColorStop(0, "#146b8c");
+  oceanGrad.addColorStop(0.55, "#0d4a6b");
+  oceanGrad.addColorStop(1, "#082940");
+  ctx.fillStyle = oceanGrad;
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-  // 2. Subtle animated ocean waves
-  ctx.strokeStyle = "rgba(130, 210, 235, 0.25)";
+  // Subtle animated ocean waves
+  ctx.strokeStyle = "rgba(170, 232, 248, 0.2)";
   ctx.lineWidth = 2;
   for (let row = 0; row < 12; row++) {
-    const baseY = row * 48 + 20;
-    const offset = Math.sin(state.elapsedTime * 1.4 + row * 0.8) * 14;
+    const baseY = row * 48 + 18;
+    const offset = Math.sin(state.elapsedTime * 1.1 + row * 0.9) * 16;
     ctx.beginPath();
     for (let x = -20; x <= CANVAS_WIDTH + 20; x += 40) {
-      const y = baseY + Math.sin((x + offset) * 0.025 + row) * 4;
+      const y = baseY + Math.sin((x + offset) * 0.025 + row) * 3.5;
       if (x === -20) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
   }
+}
 
-  // 3. Simple placeholder island in the center
-  const cx = CANVAS_WIDTH / 2;
-  const cy = CANVAS_HEIGHT / 2;
-
-  ctx.fillStyle = "#d9c28c";
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, 200, 120, 0, 0, Math.PI * 2);
+function drawShoreAndBeach() {
+  // Shallow turquoise water
+  traceSmoothClosedPath(shallowPts);
+  ctx.fillStyle = "#29a3b8";
   ctx.fill();
 
-  ctx.fillStyle = "#2d7a53";
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, 155, 88, 0, 0, Math.PI * 2);
+  // Animated foam ring
+  const foamPulse = 1 + Math.sin(state.elapsedTime * 1.8) * 0.015;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(foamPulse, foamPulse);
+  ctx.translate(-cx, -cy);
+  traceSmoothClosedPath(wetSandPts);
+  ctx.strokeStyle = "rgba(235, 250, 255, 0.72)";
+  ctx.lineWidth = 9;
+  ctx.stroke();
+  ctx.restore();
+
+  // Wet sand edge
+  traceSmoothClosedPath(wetSandPts);
+  ctx.fillStyle = "#c2a673";
   ctx.fill();
 
-  // 4. Pause overlay if paused
+  // Dry sandy beach
+  traceSmoothClosedPath(beachPts);
+  const sandGrad = ctx.createRadialGradient(cx, cy - 20, 80, cx, cy, 300);
+  sandGrad.addColorStop(0, "#ebd6a7");
+  sandGrad.addColorStop(1, "#d9be86");
+  ctx.fillStyle = sandGrad;
+  ctx.fill();
+
+  // Sand speckles
+  for (const s of sandSpeckles) {
+    ctx.fillStyle = `rgba(148, 118, 68, ${s.alpha})`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawGrass() {
+  // Main grassy terrain
+  traceSmoothClosedPath(grassPts);
+  const grassGrad = ctx.createRadialGradient(cx - 20, cy - 20, 40, cx, cy, 240);
+  grassGrad.addColorStop(0, "#4ca65c");
+  grassGrad.addColorStop(1, "#2f7d47");
+  ctx.fillStyle = grassGrad;
+  ctx.fill();
+
+  // Slightly elevated highland grass
+  traceSmoothClosedPath(highlandPts);
+  ctx.fillStyle = "#59b566";
+  ctx.fill();
+
+  // Small grass tufts
+  ctx.strokeStyle = "rgba(26, 86, 42, 0.45)";
+  ctx.lineWidth = 1.5;
+  for (const t of grassTufts) {
+    ctx.beginPath();
+    ctx.moveTo(t.x - t.s, t.y);
+    ctx.lineTo(t.x - t.s * 0.4, t.y - t.s);
+    ctx.moveTo(t.x, t.y);
+    ctx.lineTo(t.x, t.y - t.s * 1.2);
+    ctx.moveTo(t.x + t.s * 0.6, t.y);
+    ctx.lineTo(t.x + t.s, t.y - t.s * 0.9);
+    ctx.stroke();
+  }
+}
+
+function drawPondAndStream() {
+  // Stream flowing from the pond toward the south-east beach
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#b59d6b";
+  ctx.lineWidth = 20;
+  ctx.beginPath();
+  ctx.moveTo(pond.x + 28, pond.y + 18);
+  ctx.quadraticCurveTo(pond.x + 92, pond.y + 62, pond.x + 150, pond.y + 110);
+  ctx.stroke();
+
+  ctx.strokeStyle = "#2ca4c2";
+  ctx.lineWidth = 13;
+  ctx.beginPath();
+  ctx.moveTo(pond.x + 28, pond.y + 18);
+  ctx.quadraticCurveTo(pond.x + 92, pond.y + 62, pond.x + 150, pond.y + 110);
+  ctx.stroke();
+  ctx.restore();
+
+  // Pond bank
+  ctx.fillStyle = "#c9b382";
+  ctx.beginPath();
+  ctx.ellipse(pond.x, pond.y, pond.rx + 6, pond.ry + 5, -0.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pond water
+  const pondGrad = ctx.createRadialGradient(pond.x - 10, pond.y - 8, 6, pond.x, pond.y, pond.rx);
+  pondGrad.addColorStop(0, "#46c2db");
+  pondGrad.addColorStop(1, "#1e7c9e");
+  ctx.fillStyle = pondGrad;
+  ctx.beginPath();
+  ctx.ellipse(pond.x, pond.y, pond.rx, pond.ry, -0.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Animated ripple
+  const rippleR = 8 + ((state.elapsedTime * 10) % 24);
+  const rippleAlpha = Math.max(0, 1 - rippleR / 32) * 0.4;
+  ctx.strokeStyle = `rgba(235, 252, 255, ${rippleAlpha})`;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(pond.x - 6, pond.y - 2, rippleR, rippleR * 0.6, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Lily pads
+  ctx.fillStyle = "#3c994c";
+  ctx.beginPath();
+  ctx.arc(pond.x + 22, pond.y - 8, 6, 0.3, Math.PI * 2 - 0.3);
+  ctx.lineTo(pond.x + 22, pond.y - 8);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(pond.x + 12, pond.y + 14, 5, 0.8, Math.PI * 2 + 0.2);
+  ctx.lineTo(pond.x + 12, pond.y + 14);
+  ctx.fill();
+}
+
+function drawRocks() {
+  for (const r of rocks) {
+    ctx.save();
+    ctx.translate(r.x, r.y);
+    ctx.rotate(r.rot);
+
+    // Shadow
+    ctx.fillStyle = "rgba(10, 28, 22, 0.28)";
+    ctx.beginPath();
+    ctx.ellipse(3, 5, r.rx, r.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Base rock
+    ctx.fillStyle = "#6e7a82";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r.rx, r.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Highlight face
+    ctx.fillStyle = "#8e9ba3";
+    ctx.beginPath();
+    ctx.ellipse(-r.rx * 0.22, -r.ry * 0.22, r.rx * 0.62, r.ry * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Optional moss patch
+    if (r.moss) {
+      ctx.fillStyle = "#3f8c4d";
+      ctx.beginPath();
+      ctx.ellipse(-r.rx * 0.15, -r.ry * 0.35, r.rx * 0.38, r.ry * 0.26, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
+function drawForestTrees() {
+  const sway = Math.sin(state.elapsedTime * 1.4) * 1.5;
+  for (const t of forestTrees) {
+    // Shadow
+    ctx.fillStyle = "rgba(14, 42, 24, 0.32)";
+    ctx.beginPath();
+    ctx.ellipse(t.x + 7, t.y + 9, t.r * 0.95, t.r * 0.78, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Lower canopy
+    ctx.fillStyle = t.shade;
+    ctx.beginPath();
+    ctx.arc(t.x + sway * 0.3, t.y, t.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Mid canopy puffs
+    ctx.fillStyle = t.light;
+    ctx.beginPath();
+    ctx.arc(t.x - t.r * 0.28 + sway * 0.5, t.y - t.r * 0.26, t.r * 0.58, 0, Math.PI * 2);
+    ctx.arc(t.x + t.r * 0.28 + sway * 0.5, t.y - t.r * 0.1, t.r * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sunlit crown dot
+    ctx.fillStyle = "rgba(130, 214, 120, 0.55)";
+    ctx.beginPath();
+    ctx.arc(t.x - t.r * 0.22 + sway * 0.7, t.y - t.r * 0.32, t.r * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPalmTrees() {
+  for (const p of palmTrees) {
+    const sway = Math.sin(state.elapsedTime * 1.6 + p.phase) * 0.06;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(p.scale, p.scale);
+
+    // Shadow
+    ctx.fillStyle = "rgba(18, 40, 32, 0.24)";
+    ctx.beginPath();
+    ctx.ellipse(10, 12, 22, 16, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Trunk hint
+    ctx.strokeStyle = "#8a623b";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, 10);
+    ctx.lineTo(0, 0);
+    ctx.stroke();
+
+    // Fronds
+    ctx.rotate(sway);
+    const fronds = 6;
+    for (let i = 0; i < fronds; i++) {
+      const angle = (i / fronds) * Math.PI * 2;
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.fillStyle = i % 2 === 0 ? "#2e8f48" : "#3fa656";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(14, -7, 26, 0);
+      ctx.quadraticCurveTo(14, 7, 0, 0);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Coconuts center
+    ctx.fillStyle = "#6e4726";
+    ctx.beginPath();
+    ctx.arc(-2, -1, 3, 0, Math.PI * 2);
+    ctx.arc(2, -1, 3, 0, Math.PI * 2);
+    ctx.arc(0, 2, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+// Render the current frame
+function render() {
+  drawOcean();
+  drawShoreAndBeach();
+  drawGrass();
+  drawPondAndStream();
+  drawRocks();
+  drawForestTrees();
+  drawPalmTrees();
+
+  // Pause overlay if paused
   if (!state.running) {
     ctx.fillStyle = "rgba(8, 18, 27, 0.55)";
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
