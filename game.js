@@ -26,17 +26,111 @@ const state = {
   fpsTimer: 0,
 };
 
-// Toggle pause with 'P'
+// Keyboard input tracking
+const keys = new Set();
+
+// Playable explorer character
+const explorer = {
+  x: CANVAS_WIDTH / 2 - 12,
+  y: CANVAS_HEIGHT / 2 + 16,
+  radius: 11,
+  speed: 135,
+  facingX: 0,
+  facingY: 1,
+  animState: "idle", // "idle" | "walk" | "interact"
+  walkCycle: 0,
+  interactTimer: 0,
+  interactDuration: 0.5,
+  message: "",
+  messageTimer: 0,
+};
+
+function triggerInteract() {
+  if (!state.running || explorer.interactTimer > 0) return;
+  explorer.animState = "interact";
+  explorer.interactTimer = explorer.interactDuration;
+  explorer.message = "Inspecting...";
+  explorer.messageTimer = 1.1;
+}
+
+// Handle keyboard controls
 window.addEventListener("keydown", (event) => {
-  if (event.key.toLowerCase() === "p") {
+  const key = event.key.toLowerCase();
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+    event.preventDefault();
+  }
+
+  if (key === "p") {
     state.running = !state.running;
     statusText.textContent = state.running ? "Running" : "Paused";
+    return;
   }
+
+  if (key === "e" || key === " ") {
+    triggerInteract();
+    return;
+  }
+
+  keys.add(key);
 });
+
+window.addEventListener("keyup", (event) => {
+  keys.delete(event.key.toLowerCase());
+});
+
+// Check whether a point stays on the walkable island (inside beach, outside pond)
+function isWalkable(x, y) {
+  const dx = (x - CANVAS_WIDTH / 2) / 260;
+  const dy = (y - CANVAS_HEIGHT / 2) / 162;
+  if (dx * dx + dy * dy > 1) return false;
+
+  const px = (x - pond.x) / (pond.rx + explorer.radius * 0.5);
+  const py = (y - pond.y) / (pond.ry + explorer.radius * 0.5);
+  if (px * px + py * py < 1) return false;
+
+  return true;
+}
 
 // Update game logic
 function update(dt) {
   state.elapsedTime += dt;
+
+  if (explorer.messageTimer > 0) {
+    explorer.messageTimer = Math.max(0, explorer.messageTimer - dt);
+  }
+
+  // Interaction animation takes brief priority
+  if (explorer.interactTimer > 0) {
+    explorer.interactTimer = Math.max(0, explorer.interactTimer - dt);
+    explorer.animState = "interact";
+    return;
+  }
+
+  // Movement input
+  let moveX = 0;
+  let moveY = 0;
+  if (keys.has("w") || keys.has("arrowup")) moveY -= 1;
+  if (keys.has("s") || keys.has("arrowdown")) moveY += 1;
+  if (keys.has("a") || keys.has("arrowleft")) moveX -= 1;
+  if (keys.has("d") || keys.has("arrowright")) moveX += 1;
+
+  if (moveX !== 0 || moveY !== 0) {
+    const len = Math.hypot(moveX, moveY);
+    moveX /= len;
+    moveY /= len;
+
+    explorer.facingX = moveX;
+    explorer.facingY = moveY;
+    explorer.animState = "walk";
+    explorer.walkCycle += dt * 11;
+
+    const nextX = explorer.x + moveX * explorer.speed * dt;
+    const nextY = explorer.y + moveY * explorer.speed * dt;
+    if (isWalkable(nextX, explorer.y)) explorer.x = nextX;
+    if (isWalkable(explorer.x, nextY)) explorer.y = nextY;
+  } else {
+    explorer.animState = "idle";
+  }
 }
 
 // Deterministic pseudo-random generator so the island looks consistent every load
@@ -430,6 +524,143 @@ function drawPalmTrees() {
   }
 }
 
+function drawExplorer() {
+  const { x, y, animState, walkCycle, interactTimer, interactDuration, facingX, facingY } = explorer;
+  const isWalking = animState === "walk";
+  const isInteracting = animState === "interact";
+
+  // Animation offsets
+  const idleBob = Math.sin(state.elapsedTime * 3.2) * 1.4;
+  const walkBob = Math.abs(Math.sin(walkCycle)) * 2.5;
+  const bodyBob = isWalking ? -walkBob : isInteracting ? -1.5 : idleBob;
+  const stride = isWalking ? Math.sin(walkCycle) * 5.5 : 0;
+  const interactProgress = isInteracting ? 1 - interactTimer / interactDuration : 0;
+  const reach = isInteracting ? Math.sin(interactProgress * Math.PI) * 10 : 0;
+
+  // Compute facing angle so arms/hat/backpack orient naturally
+  const angle = Math.atan2(facingY, facingX);
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Expanding golden ring pulse during interaction
+  if (isInteracting) {
+    const pulseR = 14 + interactProgress * 26;
+    const pulseAlpha = (1 - interactProgress) * 0.75;
+    ctx.strokeStyle = `rgba(255, 226, 122, ${pulseAlpha})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(facingX * 10, facingY * 10, pulseR, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Ground shadow
+  ctx.fillStyle = "rgba(10, 28, 22, 0.34)";
+  ctx.beginPath();
+  ctx.ellipse(0, 8, 11, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Feet (animate during walk)
+  ctx.fillStyle = "#5c3b21";
+  ctx.beginPath();
+  ctx.ellipse(-4.5, 5 + stride * 0.7, 3.8, 2.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(4.5, 5 - stride * 0.7, 3.8, 2.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Body group (affected by bob & slight lean when interacting)
+  ctx.save();
+  ctx.translate(facingX * (reach * 0.25), bodyBob + facingY * (reach * 0.25));
+
+  // Backpack oriented behind facing direction
+  ctx.save();
+  ctx.rotate(angle);
+  ctx.fillStyle = "#8a5a32";
+  ctx.strokeStyle = "#4d2f18";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(-13, -7, 8, 14, 3);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // Torso (explorer tunic)
+  ctx.fillStyle = "#3c8d7a";
+  ctx.strokeStyle = "#1f4d43";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 9.5, 8.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Arms (swing when walking, reach out when interacting)
+  ctx.save();
+  ctx.rotate(angle);
+  const leftArmX = isInteracting ? 9 + reach * 0.6 : -stride * 0.65;
+  const rightArmX = isInteracting ? 9 + reach * 0.35 : stride * 0.65;
+  ctx.fillStyle = "#e8be96";
+  ctx.beginPath();
+  ctx.arc(leftArmX, -9, 3.2, 0, Math.PI * 2);
+  ctx.arc(rightArmX, 9, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Head
+  ctx.fillStyle = "#f0c8a0";
+  ctx.strokeStyle = "#8a6242";
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.arc(0, -6, 7.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Simple eyes facing direction
+  const eyeOffsetX = facingX * 2.4;
+  const eyeOffsetY = facingY * 1.6;
+  ctx.fillStyle = "#222";
+  ctx.beginPath();
+  ctx.arc(-2.4 + eyeOffsetX, -5.5 + eyeOffsetY, 1.1, 0, Math.PI * 2);
+  ctx.arc(2.4 + eyeOffsetX, -5.5 + eyeOffsetY, 1.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Explorer hat
+  ctx.fillStyle = "#d9b36c";
+  ctx.strokeStyle = "#7a5b2b";
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.ellipse(0, -9.5, 11, 5.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#c99f54";
+  ctx.beginPath();
+  ctx.ellipse(0, -11.5, 6.8, 4.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Hat band
+  ctx.strokeStyle = "#8c3b2f";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(0, -10.5, 6.2, 0.25, Math.PI - 0.25);
+  ctx.stroke();
+
+  ctx.restore(); // end body group
+
+  // Short interaction label above head
+  if (explorer.messageTimer > 0 && explorer.message) {
+    ctx.font = "bold 11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(10, 22, 34, 0.72)";
+    ctx.beginPath();
+    ctx.roundRect(-36, -42, 72, 18, 5);
+    ctx.fill();
+    ctx.fillStyle = "#ffe27a";
+    ctx.fillText(explorer.message, 0, -29);
+  }
+
+  ctx.restore();
+}
+
 // Render the current frame
 function render() {
   drawOcean();
@@ -438,6 +669,7 @@ function render() {
   drawPondAndStream();
   drawRocks();
   drawForestTrees();
+  drawExplorer();
   drawPalmTrees();
 
   // Pause overlay if paused
