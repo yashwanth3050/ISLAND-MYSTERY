@@ -27,6 +27,7 @@ const locationDesc = document.getElementById("location-desc");
 const locationPuzzle = document.getElementById("location-puzzle");
 const locationInvestigateBtn = document.getElementById("location-investigate-btn");
 const locationExitBtn = document.getElementById("location-exit-btn");
+const objectiveText = document.getElementById("objective-text");
 
 // Scale backing store for sharp rendering on high-DPI displays
 function setupCanvas() {
@@ -74,6 +75,30 @@ function updateHUD() {
   hudProgressWrap.setAttribute("aria-valuenow", String(progress));
   hudTime.textContent = formatTime(state.remainingTime);
   hudTime.classList.toggle("low-time", state.remainingTime <= 30);
+
+  updateObjective();
+}
+
+function updateObjective() {
+  if (!objectiveText) return;
+
+  const solvedCount = lockedLocations.filter((l) => l.investigated).length;
+  const unlockedCount = lockedLocations.filter((l) => l.unlocked).length;
+  const examinedCount = clues.filter((c) => c.examined).length;
+
+  if (solvedCount === lockedLocations.length) {
+    objectiveText.textContent = "Level 1 Complete! All island mysteries solved!";
+  } else if (state.cluesCollected === 0) {
+    objectiveText.textContent = "Walk to the glowing Mysterious Note nearby and press E to collect it.";
+  } else if (examinedCount === 0) {
+    objectiveText.textContent = "Open your Inventory (I) and examine a collected clue for a secret tip.";
+  } else if (unlockedCount === 0) {
+    objectiveText.textContent = "Collect more clues to unlock the Ancient Rune Gate, Smuggler's Cove, or Vault.";
+  } else if (solvedCount === 0) {
+    objectiveText.textContent = "Press E to enter your unlocked location and solve its puzzle!";
+  } else {
+    objectiveText.textContent = `Great work! Solve remaining puzzles (${solvedCount}/${lockedLocations.length} done).`;
+  }
 }
 
 // Keyboard input tracking

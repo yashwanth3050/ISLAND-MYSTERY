@@ -118,6 +118,35 @@ body {
   color: #ff6b6b;
 }
 
+.objective-banner {
+  position: absolute;
+  top: 56px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  background: rgba(8, 24, 38, 0.78);
+  border: 1px solid rgba(255, 226, 122, 0.42);
+  border-radius: 7px;
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.objective-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #ffe27a;
+}
+
+.objective-text {
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
 .hud-progress-item {
   align-items: center;
   min-width: 170px;
