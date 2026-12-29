@@ -21,6 +21,8 @@ const inventoryToggle = document.getElementById("inventory-toggle");
 const inventoryClose = document.getElementById("inventory-close");
 const inventoryCount = document.getElementById("inventory-count");
 const investigationBox = document.getElementById("investigation-box");
+const combineStatus = document.getElementById("combine-status");
+const combineButtons = document.getElementById("combine-buttons");
 const locationOverlay = document.getElementById("location-overlay");
 const locationTitle = document.getElementById("location-title");
 const locationDesc = document.getElementById("location-desc");
@@ -266,6 +268,69 @@ const clues = [
   },
 ];
 
+// Multi-location clue combinations
+const clueCombinations = [
+  {
+    id: "beacon-cipher",
+    name: "Beacon Cipher",
+    requires: ["note", "symbol"],
+    points: 200,
+    unlocked: false,
+    deduction: "Combining the Note and Symbol decodes the sanctuary coordinates!",
+  },
+  {
+    id: "tide-chart",
+    name: "Tide Chart",
+    requires: ["map", "compass"],
+    points: 200,
+    unlocked: false,
+    deduction: "Map + Compass reveal the Sunken Shrine opens during High Tide!",
+  },
+  {
+    id: "vault-override",
+    name: "Vault Override",
+    requires: ["compass", "key"],
+    points: 250,
+    unlocked: false,
+    deduction: "Compass + Key align the Lighthouse Vault's inner seal!",
+  },
+];
+
+function renderCombinations() {
+  if (!combineButtons || !combineStatus) return;
+  combineButtons.innerHTML = "";
+  let anyAvailable = false;
+
+  for (const combo of clueCombinations) {
+    const hasAll = combo.requires.every((id) => {
+      const c = clues.find((cl) => cl.id === id);
+      return c && c.collected;
+    });
+    if (!hasAll && !combo.unlocked) continue;
+    anyAvailable = true;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `puzzle-btn${combo.unlocked ? " matched" : ""}`;
+    btn.disabled = combo.unlocked;
+    btn.textContent = combo.unlocked ? `✓ ${combo.name}` : `Combine: ${combo.name} (+${combo.points})`;
+    btn.addEventListener("click", () => {
+      combo.unlocked = true;
+      state.score += combo.points;
+      combineStatus.textContent = combo.deduction;
+      combineStatus.className = "puzzle-status success";
+      updateHUD();
+      renderCombinations();
+    });
+    combineButtons.appendChild(btn);
+  }
+
+  if (!anyAvailable) {
+    combineStatus.textContent = "Combine Clues: collect pairs to unlock hidden deductions.";
+    combineStatus.className = "puzzle-status";
+  }
+}
+
 function renderInvestigationPanel() {
   const clue = clues.find((c) => c.id === state.selectedClueId && c.collected);
   if (!clue) {
@@ -335,6 +400,7 @@ function renderInventory() {
   }
 
   renderInvestigationPanel();
+  renderCombinations();
 }
 
 function setInventoryOpen(open) {
@@ -417,6 +483,20 @@ function triggerInteract() {
       explorer.messageTimer = 1.8;
     }
     return;
+  }
+
+  // Check if claiming the hidden Sunken Shrine in Level 2
+  if (state.level >= 2 && hiddenLocation.revealed && !hiddenLocation.claimed) {
+    const dist = Math.hypot(explorer.x - hiddenLocation.x, explorer.y - hiddenLocation.y);
+    if (dist <= 48) {
+      hiddenLocation.claimed = true;
+      state.score += 300;
+      spawnCollectBurst(hiddenLocation.x, hiddenLocation.y);
+      updateHUD();
+      explorer.message = "Sunken Shrine claimed! (+300)";
+      explorer.messageTimer = 2.2;
+      return;
+    }
   }
 
   explorer.message = "Inspecting...";
