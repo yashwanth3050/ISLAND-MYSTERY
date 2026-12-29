@@ -787,9 +787,27 @@ const hiddenLocation = {
   claimed: false,
 };
 
+// Shifting stage geometry: alternates between Low Tide (Phase 0) and High Tide (Phase 1)
+const tideShift = {
+  phase: 0, // 0 = Low Tide (west open), 1 = High Tide (east open)
+  interval: 8,
+  timer: 0,
+  westChannel: { x: cx - 186, y: cy + 28, r: 28 },
+  eastChannel: { x: cx + 148, y: cy + 12, r: 28 },
+};
+
 function updateLevel2Elements() {
   if (state.level < 2) return;
   const t = state.elapsedTime;
+
+  const newPhase = Math.floor(t / tideShift.interval) % 2;
+  if (newPhase !== tideShift.phase) {
+    tideShift.phase = newPhase;
+    explorer.message = newPhase === 0
+      ? "Low Tide: West path open!"
+      : "High Tide: East bridge raised!";
+    explorer.messageTimer = 2.0;
+  }
 
   for (const plat of shiftingPlatforms) {
     plat.x = plat.baseX + Math.sin(t * plat.speed) * plat.ampX;
@@ -889,6 +907,31 @@ function drawLevel2Elements() {
     ctx.fillText(hiddenLocation.claimed ? "✦" : "🏛", 0, 1);
     ctx.restore();
   }
+
+  // Shifting tide channels (alternate between Low Tide & High Tide)
+  const channels = [
+    { ...tideShift.westChannel, open: tideShift.phase === 0, label: "West Path" },
+    { ...tideShift.eastChannel, open: tideShift.phase === 1, label: "East Bridge" },
+  ];
+  for (const ch of channels) {
+    ctx.save();
+    ctx.translate(ch.x, ch.y);
+    ctx.fillStyle = ch.open ? "rgba(78, 205, 196, 0.2)" : "rgba(20, 100, 145, 0.55)";
+    ctx.strokeStyle = ch.open ? "#4ecdc4" : "#29a3b8";
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash(ch.open ? [6, 4] : []);
+    ctx.beginPath();
+    ctx.arc(0, 0, ch.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = ch.open ? "#e6f0f7" : "#a6e1f2";
+    ctx.font = "bold 9px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(ch.open ? "OPEN" : "TIDE", 0, 0);
+    ctx.restore();
+  }
 }
 
 function startLevel2() {
@@ -975,6 +1018,13 @@ function isWalkable(x, y) {
       const ey = localY / (ob.ry + pad * 0.45);
       if (ex * ex + ey * ey < 1) return false;
     }
+
+    // Shifting tide channel blocking
+    const activeBlocked = tideShift.phase === 0 ? tideShift.eastChannel : tideShift.westChannel;
+    const cxDiff = x - activeBlocked.x;
+    const cyDiff = y - activeBlocked.y;
+    const blockDist = activeBlocked.r + pad * 0.35;
+    if (cxDiff * cxDiff + cyDiff * cyDiff < blockDist * blockDist) return false;
   }
 
   return true;
