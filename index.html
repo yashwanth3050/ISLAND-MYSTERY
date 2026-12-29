@@ -10,7 +10,12 @@
   <div class="game-wrapper">
     <header class="game-header">
       <h1>Island Mystery</h1>
-      <span id="status-text">Running</span>
+      <div class="header-actions">
+        <button id="inventory-toggle" class="inventory-btn" type="button" aria-expanded="false">
+          Inventory (<span id="inventory-count">0</span>)
+        </button>
+        <span id="status-text">Running</span>
+      </div>
     </header>
 
     <main class="canvas-container">
@@ -40,13 +45,21 @@
         </div>
       </div>
 
+      <div id="inventory-panel" class="inventory-panel hidden" role="dialog" aria-label="Clue Inventory">
+        <div class="inventory-header">
+          <h2>Clue Inventory</h2>
+          <button id="inventory-close" class="inventory-close-btn" type="button" aria-label="Close inventory">&times;</button>
+        </div>
+        <div id="inventory-grid" class="inventory-grid"></div>
+      </div>
+
       <canvas id="game-canvas" width="960" height="540" aria-label="Island Mystery Game Canvas">
         Your browser does not support the HTML5 Canvas element.
       </canvas>
     </main>
 
     <footer class="game-footer">
-      <span><strong>WASD / Arrows</strong> Move &nbsp;|&nbsp; <strong>E / Space</strong> Interact &nbsp;|&nbsp; <strong>P</strong> Pause</span>
+      <span><strong>WASD / Arrows</strong> Move &nbsp;|&nbsp; <strong>E / Space</strong> Interact &nbsp;|&nbsp; <strong>I</strong> Inventory &nbsp;|&nbsp; <strong>P</strong> Pause</span>
       <span id="fps-counter">FPS: --</span>
     </footer>
   </div>

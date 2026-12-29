@@ -15,6 +15,11 @@ const hudProgressFill = document.getElementById("hud-progress-fill");
 const hudProgressText = document.getElementById("hud-progress-text");
 const hudProgressWrap = document.getElementById("hud-progress-bar-wrap");
 const hudTime = document.getElementById("hud-time");
+const inventoryPanel = document.getElementById("inventory-panel");
+const inventoryGrid = document.getElementById("inventory-grid");
+const inventoryToggle = document.getElementById("inventory-toggle");
+const inventoryClose = document.getElementById("inventory-close");
+const inventoryCount = document.getElementById("inventory-count");
 
 // Scale backing store for sharp rendering on high-DPI displays
 function setupCanvas() {
@@ -36,6 +41,8 @@ const state = {
   cluesCollected: 0,
   totalClues: 5,
   remainingTime: 180, // seconds (3 minutes)
+  inventory: [],
+  inventoryOpen: false,
 };
 
 function formatTime(seconds) {
@@ -89,6 +96,8 @@ const clues = [
     id: "note",
     type: "note",
     name: "Mysterious Note",
+    icon: "📜",
+    description: "A weathered message sealed in wax: 'Follow the northern rune.'",
     x: cx - 58,
     y: cy + 8,
     points: 100,
@@ -98,6 +107,8 @@ const clues = [
     id: "symbol",
     type: "symbol",
     name: "Ancient Symbol",
+    icon: "🔺",
+    description: "A glowing stone carved with a forgotten island crest.",
     x: cx - 64,
     y: cy - 92,
     points: 150,
@@ -107,6 +118,8 @@ const clues = [
     id: "map",
     type: "map",
     name: "Old Map",
+    icon: "🗺️",
+    description: "A torn chart marking hidden spots along the shoreline.",
     x: cx - 184,
     y: cy + 32,
     points: 125,
@@ -116,6 +129,8 @@ const clues = [
     id: "compass",
     type: "compass",
     name: "Golden Compass",
+    icon: "🧭",
+    description: "A brass compass whose needle hums near the pond.",
     x: cx + 22,
     y: cy + 126,
     points: 150,
@@ -125,12 +140,64 @@ const clues = [
     id: "key",
     type: "key",
     name: "Brass Key",
+    icon: "🗝️",
+    description: "An ornate antique key engraved with a wave pattern.",
     x: cx + 156,
     y: cy + 18,
     points: 175,
     collected: false,
   },
 ];
+
+function renderInventory() {
+  inventoryCount.textContent = String(state.inventory.length);
+  inventoryGrid.innerHTML = "";
+
+  for (const clue of clues) {
+    const card = document.createElement("div");
+    card.className = clue.collected ? "inventory-card" : "inventory-card locked";
+
+    if (clue.collected) {
+      card.innerHTML = `
+        <div class="inventory-card-top">
+          <span class="inventory-icon">${clue.icon}</span>
+          <span class="inventory-points">+${clue.points} pts</span>
+        </div>
+        <div class="inventory-name">${clue.name}</div>
+        <div class="inventory-desc">${clue.description}</div>
+      `;
+    } else {
+      card.innerHTML = `
+        <div class="inventory-card-top">
+          <span class="inventory-icon">❓</span>
+          <span class="inventory-points">Hidden</span>
+        </div>
+        <div class="inventory-name">Undiscovered Clue</div>
+        <div class="inventory-desc">Explore the island to uncover this mystery.</div>
+      `;
+    }
+
+    inventoryGrid.appendChild(card);
+  }
+}
+
+function setInventoryOpen(open) {
+  state.inventoryOpen = open;
+  inventoryPanel.classList.toggle("hidden", !open);
+  inventoryToggle.setAttribute("aria-expanded", String(open));
+  if (open) {
+    keys.clear();
+    renderInventory();
+  }
+}
+
+inventoryToggle.addEventListener("click", () => {
+  setInventoryOpen(!state.inventoryOpen);
+});
+
+inventoryClose.addEventListener("click", () => {
+  setInventoryOpen(false);
+});
 
 const CLUE_INTERACT_RANGE = 48;
 
@@ -156,10 +223,12 @@ function triggerInteract() {
   const nearby = findNearbyClue();
   if (nearby) {
     nearby.collected = true;
+    state.inventory.push(nearby);
     state.cluesCollected += 1;
     state.score += nearby.points;
     spawnCollectBurst(nearby.x, nearby.y);
     updateHUD();
+    renderInventory();
 
     if (state.cluesCollected === state.totalClues) {
       explorer.message = `All clues found! (+${nearby.points})`;
@@ -224,11 +293,24 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
   }
 
+  if (key === "i" || key === "tab") {
+    event.preventDefault();
+    setInventoryOpen(!state.inventoryOpen);
+    return;
+  }
+
+  if (key === "escape" && state.inventoryOpen) {
+    setInventoryOpen(false);
+    return;
+  }
+
   if (key === "p") {
     state.running = !state.running;
     statusText.textContent = state.running ? "Running" : "Paused";
     return;
   }
+
+  if (state.inventoryOpen) return;
 
   if (key === "e" || key === " ") {
     triggerInteract();
@@ -1160,4 +1242,5 @@ function gameLoop(timestamp) {
 // Initialize and start
 setupCanvas();
 updateHUD();
+renderInventory();
 requestAnimationFrame(gameLoop);
