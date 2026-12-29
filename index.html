@@ -14,6 +14,32 @@
     </header>
 
     <main class="canvas-container">
+      <div class="hud" aria-label="Game HUD">
+        <div class="hud-item">
+          <span class="hud-label">Level</span>
+          <span id="hud-level" class="hud-value">1</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Score</span>
+          <span id="hud-score" class="hud-value">0</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Clues</span>
+          <span id="hud-clues" class="hud-value">0 / 5</span>
+        </div>
+        <div class="hud-item hud-progress-item">
+          <span class="hud-label">Progress</span>
+          <div class="hud-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hud-progress-bar-wrap">
+            <div id="hud-progress-fill" class="hud-progress-fill"></div>
+          </div>
+          <span id="hud-progress-text" class="hud-value hud-progress-text">0%</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">Time</span>
+          <span id="hud-time" class="hud-value">03:00</span>
+        </div>
+      </div>
+
       <canvas id="game-canvas" width="960" height="540" aria-label="Island Mystery Game Canvas">
         Your browser does not support the HTML5 Canvas element.
       </canvas>

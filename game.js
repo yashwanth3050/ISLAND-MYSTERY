@@ -8,6 +8,13 @@ const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 const statusText = document.getElementById("status-text");
 const fpsCounter = document.getElementById("fps-counter");
+const hudLevel = document.getElementById("hud-level");
+const hudScore = document.getElementById("hud-score");
+const hudClues = document.getElementById("hud-clues");
+const hudProgressFill = document.getElementById("hud-progress-fill");
+const hudProgressText = document.getElementById("hud-progress-text");
+const hudProgressWrap = document.getElementById("hud-progress-bar-wrap");
+const hudTime = document.getElementById("hud-time");
 
 // Scale backing store for sharp rendering on high-DPI displays
 function setupCanvas() {
@@ -24,7 +31,34 @@ const state = {
   lastTimestamp: 0,
   fpsFrames: 0,
   fpsTimer: 0,
+  level: 1,
+  score: 0,
+  cluesCollected: 0,
+  totalClues: 5,
+  remainingTime: 180, // seconds (3 minutes)
 };
+
+function formatTime(seconds) {
+  const clamped = Math.max(0, Math.ceil(seconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function updateHUD() {
+  const progress = state.totalClues > 0
+    ? Math.min(100, Math.round((state.cluesCollected / state.totalClues) * 100))
+    : 0;
+
+  hudLevel.textContent = String(state.level);
+  hudScore.textContent = String(state.score);
+  hudClues.textContent = `${state.cluesCollected} / ${state.totalClues}`;
+  hudProgressFill.style.width = `${progress}%`;
+  hudProgressText.textContent = `${progress}%`;
+  hudProgressWrap.setAttribute("aria-valuenow", String(progress));
+  hudTime.textContent = formatTime(state.remainingTime);
+  hudTime.classList.toggle("low-time", state.remainingTime <= 30);
+}
 
 // Keyboard input tracking
 const keys = new Set();
@@ -158,6 +192,8 @@ function updateCamera(dt) {
 // Update game logic
 function update(dt) {
   state.elapsedTime += dt;
+  state.remainingTime = Math.max(0, state.remainingTime - dt);
+  updateHUD();
 
   if (explorer.messageTimer > 0) {
     explorer.messageTimer = Math.max(0, explorer.messageTimer - dt);
@@ -838,4 +874,5 @@ function gameLoop(timestamp) {
 
 // Initialize and start
 setupCanvas();
+updateHUD();
 requestAnimationFrame(gameLoop);
