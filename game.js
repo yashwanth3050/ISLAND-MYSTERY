@@ -83,12 +83,94 @@ const explorer = {
   messageTimer: 0,
 };
 
+// Collectible clues scattered around walkable areas of the island
+const clues = [
+  {
+    id: "note",
+    type: "note",
+    name: "Mysterious Note",
+    x: cx - 58,
+    y: cy + 8,
+    points: 100,
+    collected: false,
+  },
+  {
+    id: "symbol",
+    type: "symbol",
+    name: "Ancient Symbol",
+    x: cx - 64,
+    y: cy - 92,
+    points: 150,
+    collected: false,
+  },
+  {
+    id: "map",
+    type: "map",
+    name: "Old Map",
+    x: cx - 184,
+    y: cy + 32,
+    points: 125,
+    collected: false,
+  },
+  {
+    id: "compass",
+    type: "compass",
+    name: "Golden Compass",
+    x: cx + 22,
+    y: cy + 126,
+    points: 150,
+    collected: false,
+  },
+  {
+    id: "key",
+    type: "key",
+    name: "Brass Key",
+    x: cx + 156,
+    y: cy + 18,
+    points: 175,
+    collected: false,
+  },
+];
+
+const CLUE_INTERACT_RANGE = 42;
+
+function findNearbyClue() {
+  let closest = null;
+  let closestDist = CLUE_INTERACT_RANGE;
+  for (const clue of clues) {
+    if (clue.collected) continue;
+    const dist = Math.hypot(explorer.x - clue.x, explorer.y - clue.y);
+    if (dist <= closestDist) {
+      closest = clue;
+      closestDist = dist;
+    }
+  }
+  return closest;
+}
+
 function triggerInteract() {
   if (!state.running || explorer.interactTimer > 0) return;
   explorer.animState = "interact";
   explorer.interactTimer = explorer.interactDuration;
-  explorer.message = "Inspecting...";
-  explorer.messageTimer = 1.1;
+
+  const nearby = findNearbyClue();
+  if (nearby) {
+    nearby.collected = true;
+    state.cluesCollected += 1;
+    state.score += nearby.points;
+    updateHUD();
+
+    if (state.cluesCollected === state.totalClues) {
+      explorer.message = `All clues found! (+${nearby.points})`;
+      explorer.messageTimer = 2.4;
+    } else {
+      explorer.message = `Found ${nearby.name}!`;
+      explorer.messageTimer = 1.6;
+    }
+  } else {
+    explorer.message = "Inspecting...";
+    explorer.messageTimer = 1.0;
+  }
 }
 
 // Handle keyboard controls
@@ -811,6 +893,162 @@ function drawExplorer() {
   ctx.restore();
 }
 
+function drawClues() {
+  const nearby = findNearbyClue();
+
+  for (const clue of clues) {
+    if (clue.collected) continue;
+
+    const bob = Math.sin(state.elapsedTime * 3 + clue.x * 0.05) * 2.5;
+    const pulse = 0.5 + 0.5 * Math.sin(state.elapsedTime * 4 + clue.y * 0.05);
+
+    ctx.save();
+    ctx.translate(clue.x, clue.y);
+
+    // Glowing discovery halo on the ground
+    const haloR = 14 + pulse * 5;
+    ctx.fillStyle = `rgba(255, 226, 122, ${0.18 + pulse * 0.18})`;
+    ctx.beginPath();
+    ctx.arc(0, 2, haloR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(0, bob);
+
+    if (clue.type === "note") {
+      // Mysterious parchment note with wax seal
+      ctx.fillStyle = "#f2e2b6";
+      ctx.strokeStyle = "#8a6d3b";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(-8, -9, 16, 18, 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = "#a1824a";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-4, -4);
+      ctx.lineTo(4, -4);
+      ctx.moveTo(-4, 0);
+      ctx.lineTo(4, 0);
+      ctx.stroke();
+
+      ctx.fillStyle = "#b83232";
+      ctx.beginPath();
+      ctx.arc(3, 5, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (clue.type === "symbol") {
+      // Ancient glowing stone rune
+      ctx.fillStyle = "#6c7a82";
+      ctx.strokeStyle = "#3a454a";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = "#4ecdc4";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -6);
+      ctx.lineTo(5, 4);
+      ctx.lineTo(-5, 4);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 1, 2, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (clue.type === "map") {
+      // Rolled old treasure map
+      ctx.rotate(-0.35);
+      ctx.fillStyle = "#e5cfa0";
+      ctx.strokeStyle = "#7a5b2b";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(-10, -5, 20, 10, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#b83232";
+      ctx.fillRect(-1.5, -5.5, 3, 11);
+
+      ctx.strokeStyle = "#7a5b2b";
+      ctx.beginPath();
+      ctx.arc(-10, 0, 2.2, 0, Math.PI * 2);
+      ctx.arc(10, 0, 2.2, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (clue.type === "compass") {
+      // Golden compass hidden object
+      ctx.fillStyle = "#e0b341";
+      ctx.strokeStyle = "#7a5b14";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#f7f3e3";
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#c93b3b";
+      ctx.beginPath();
+      ctx.moveTo(0, -5);
+      ctx.lineTo(2, 0);
+      ctx.lineTo(-2, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#2b4d66";
+      ctx.beginPath();
+      ctx.moveTo(0, 5);
+      ctx.lineTo(2, 0);
+      ctx.lineTo(-2, 0);
+      ctx.closePath();
+      ctx.fill();
+    } else if (clue.type === "key") {
+      // Brass key hidden object
+      ctx.rotate(-0.4);
+      ctx.strokeStyle = "#e0b341";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(-6, 0, 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(-1.5, 0);
+      ctx.lineTo(10, 0);
+      ctx.moveTo(6, 0);
+      ctx.lineTo(6, 4);
+      ctx.moveTo(9, 0);
+      ctx.lineTo(9, 4.5);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+
+    // Floating [E] prompt when explorer is close enough
+    if (nearby === clue) {
+      ctx.save();
+      ctx.translate(clue.x, clue.y - 24);
+      ctx.fillStyle = "rgba(8, 22, 34, 0.82)";
+      ctx.strokeStyle = "#ffe27a";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(-24, -10, 48, 18, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffe27a";
+      ctx.font = "bold 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("[E] Take", 0, -0.5);
+      ctx.restore();
+    }
+  }
+}
+
 // Render the current frame
 function render() {
   // Apply camera transform for world space
@@ -824,6 +1062,7 @@ function render() {
   drawGrass();
   drawPondAndStream();
   drawRocks();
+  drawClues();
   drawForestTrees();
   drawExplorer();
   drawPalmTrees();
