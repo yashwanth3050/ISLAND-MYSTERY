@@ -1020,6 +1020,85 @@ function drawLevel2Elements() {
   }
 }
 
+// Level 2 environmental hazards (steam geysers with telegraph & eruption cycle)
+const hazards = [
+  { x: cx - 78, y: cy + 44, r: 22, period: 4.5, offset: 0.4, active: false, warn: false },
+  { x: cx + 92, y: cy - 58, r: 22, period: 5.0, offset: 2.1, active: false, warn: false },
+];
+
+let hazardCooldown = 0;
+
+function updateHazards(dt) {
+  if (state.level < 2) return;
+  if (hazardCooldown > 0) hazardCooldown = Math.max(0, hazardCooldown - dt);
+
+  const t = state.elapsedTime;
+  for (const h of hazards) {
+    const phase = ((t + h.offset) % h.period) / h.period;
+    h.warn = phase >= 0.55 && phase < 0.72;
+    h.active = phase >= 0.72 && phase < 0.9;
+
+    if (h.active && hazardCooldown <= 0) {
+      const dist = Math.hypot(explorer.x - h.x, explorer.y - h.y);
+      if (dist < h.r + explorer.radius * 0.7) {
+        hazardCooldown = 1.2;
+        state.remainingTime = Math.max(0, state.remainingTime - 5);
+        // Gentle knockback away from the geyser
+        const angle = Math.atan2(explorer.y - h.y, explorer.x - h.x);
+        const pushX = explorer.x + Math.cos(angle) * 26;
+        const pushY = explorer.y + Math.sin(angle) * 26;
+        if (isWalkable(pushX, pushY)) {
+          explorer.x = pushX;
+          explorer.y = pushY;
+        }
+        explorer.message = "Geyser hit! -5s";
+        explorer.messageTimer = 1.4;
+      }
+    }
+  }
+}
+
+function drawHazards() {
+  if (state.level < 2) return;
+  for (const h of hazards) {
+    ctx.save();
+    ctx.translate(h.x, h.y);
+
+    // Base vent
+    ctx.fillStyle = "#3b464d";
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (h.warn) {
+      ctx.strokeStyle = "rgba(255, 196, 77, 0.85)";
+      ctx.fillStyle = "rgba(255, 196, 77, 0.18)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (h.active) {
+      ctx.fillStyle = "rgba(255, 107, 107, 0.45)";
+      ctx.strokeStyle = "#ff6b6b";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(255, 240, 220, 0.85)";
+      ctx.beginPath();
+      ctx.arc(0, 0, h.r * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
 function startLevel2() {
   resetLevel();
   state.level = 2;
@@ -1144,6 +1223,7 @@ function update(dt) {
   state.elapsedTime += dt;
   state.remainingTime = Math.max(0, state.remainingTime - dt);
   updateLevel2Elements();
+  updateHazards(dt);
   updateParticles(dt);
   updateHUD();
 
@@ -2159,6 +2239,7 @@ function render() {
     drawPondAndStream();
     drawRocks();
     drawLevel2Elements();
+    drawHazards();
     drawLockedLocations();
     drawClues();
     drawForestTrees();
