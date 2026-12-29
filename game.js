@@ -132,7 +132,7 @@ const clues = [
   },
 ];
 
-const CLUE_INTERACT_RANGE = 42;
+const CLUE_INTERACT_RANGE = 48;
 
 function findNearbyClue() {
   let closest = null;
@@ -158,19 +158,63 @@ function triggerInteract() {
     nearby.collected = true;
     state.cluesCollected += 1;
     state.score += nearby.points;
+    spawnCollectBurst(nearby.x, nearby.y);
     updateHUD();
 
     if (state.cluesCollected === state.totalClues) {
       explorer.message = `All clues found! (+${nearby.points})`;
       explorer.messageTimer = 2.4;
     } else {
-      explorer.message = `Found ${nearby.name}!`;
+      explorer.message = `Found ${nearby.name}! (+${nearby.points})`;
       explorer.messageTimer = 1.6;
     }
   } else {
     explorer.message = "Inspecting...";
     explorer.messageTimer = 1.0;
   }
+}
+
+// Short sparkle particles when collecting a clue
+const particles = [];
+
+function spawnCollectBurst(x, y) {
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2;
+    const speed = 35 + Math.random() * 45;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 0.45 + Math.random() * 0.25,
+      maxLife: 0.7,
+      color: i % 2 === 0 ? "#ffe27a" : "#4ecdc4",
+    });
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) {
+      particles.splice(i, 1);
+    }
+  }
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    const alpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2.5 * alpha + 1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
 }
 
 // Handle keyboard controls
@@ -275,6 +319,7 @@ function updateCamera(dt) {
 function update(dt) {
   state.elapsedTime += dt;
   state.remainingTime = Math.max(0, state.remainingTime - dt);
+  updateParticles(dt);
   updateHUD();
 
   if (explorer.messageTimer > 0) {
@@ -1065,6 +1110,7 @@ function render() {
   drawClues();
   drawForestTrees();
   drawExplorer();
+  drawParticles();
   drawPalmTrees();
 
   ctx.restore();
