@@ -21,6 +21,11 @@ const inventoryToggle = document.getElementById("inventory-toggle");
 const inventoryClose = document.getElementById("inventory-close");
 const inventoryCount = document.getElementById("inventory-count");
 const investigationBox = document.getElementById("investigation-box");
+const locationOverlay = document.getElementById("location-overlay");
+const locationTitle = document.getElementById("location-title");
+const locationDesc = document.getElementById("location-desc");
+const locationInvestigateBtn = document.getElementById("location-investigate-btn");
+const locationExitBtn = document.getElementById("location-exit-btn");
 
 // Scale backing store for sharp rendering on high-DPI displays
 function setupCanvas() {
@@ -45,6 +50,7 @@ const state = {
   inventory: [],
   inventoryOpen: false,
   selectedClueId: null,
+  activeLocationId: null,
 };
 
 function formatTime(seconds) {
@@ -293,6 +299,10 @@ function triggerInteract() {
 
   const nearbyLoc = findNearbyLockedLocation();
   if (nearbyLoc) {
+    if (nearbyLoc.unlocked) {
+      enterLocation(nearbyLoc);
+      return;
+    }
     if (hasRequiredClues(nearbyLoc)) {
       nearbyLoc.unlocked = true;
       state.score += nearbyLoc.points;
@@ -362,6 +372,22 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
   }
 
+  if (state.activeLocationId) {
+    if (key === "escape" || key === "q") {
+      exitLocation();
+      return;
+    }
+    if (key === "e" || key === " ") {
+      investigateActiveLocation();
+      return;
+    }
+    if (key === "p") {
+      state.running = !state.running;
+      statusText.textContent = state.running ? "Running" : "Paused";
+    }
+    return;
+  }
+
   if (key === "i" || key === "tab") {
     event.preventDefault();
     setInventoryOpen(!state.inventoryOpen);
@@ -408,8 +434,11 @@ const lockedLocations = [
     radius: 22,
     requiredClues: ["symbol"],
     unlocked: false,
+    investigated: false,
     points: 200,
     color: "#4ecdc4",
+    interiorDesc: "Carved obsidian pillars hum with teal light inside this forgotten temple chamber.",
+    discoveryText: "You decipher the central altar: the island was once a sanctuary guarding an ancient beacon.",
   },
   {
     id: "smugglers-cove",
@@ -419,8 +448,11 @@ const lockedLocations = [
     radius: 22,
     requiredClues: ["map"],
     unlocked: false,
+    investigated: false,
     points: 200,
     color: "#e0b341",
+    interiorDesc: "Lantern light flickers across weathered crates, barrels, and a hidden wooden chest.",
+    discoveryText: "Inside the chest lies a ship's log from 1742 detailing where the lighthouse keeper hid the vault key.",
   },
   {
     id: "lighthouse-vault",
@@ -430,10 +462,53 @@ const lockedLocations = [
     radius: 22,
     requiredClues: ["compass", "key"],
     unlocked: false,
+    investigated: false,
     points: 300,
     color: "#ff9f43",
+    interiorDesc: "A sweeping golden beam illuminates brass mechanisms surrounding the island's inner relic.",
+    discoveryText: "You activate the vault relic! The mystery of the island is revealed—its beacon shines once more.",
   },
 ];
+
+function getActiveLocation() {
+  return lockedLocations.find((l) => l.id === state.activeLocationId) || null;
+}
+
+function updateLocationOverlay() {
+  const loc = getActiveLocation();
+  if (!loc) {
+    locationOverlay.classList.add("hidden");
+    return;
+  }
+
+  locationOverlay.classList.remove("hidden");
+  locationTitle.textContent = loc.investigated ? `${loc.name} — Investigated` : loc.name;
+  locationDesc.textContent = loc.investigated ? loc.discoveryText : loc.interiorDesc;
+  locationInvestigateBtn.style.display = loc.investigated ? "none" : "inline-block";
+}
+
+function enterLocation(loc) {
+  state.activeLocationId = loc.id;
+  keys.clear();
+  updateLocationOverlay();
+}
+
+function exitLocation() {
+  state.activeLocationId = null;
+  updateLocationOverlay();
+}
+
+function investigateActiveLocation() {
+  const loc = getActiveLocation();
+  if (!loc || loc.investigated) return;
+  loc.investigated = true;
+  state.score += 250;
+  updateHUD();
+  updateLocationOverlay();
+}
+
+locationInvestigateBtn.addEventListener("click", investigateActiveLocation);
+locationExitBtn.addEventListener("click", exitLocation);
 
 function hasRequiredClues(location) {
   return location.requiredClues.every((id) => {
@@ -453,7 +528,6 @@ function findNearbyLockedLocation() {
   let closest = null;
   let closestDist = 56;
   for (const loc of lockedLocations) {
-    if (loc.unlocked) continue;
     const dist = Math.hypot(explorer.x - loc.x, explorer.y - loc.y);
     if (dist <= closestDist) {
       closest = loc;
@@ -546,6 +620,9 @@ function update(dt) {
   state.remainingTime = Math.max(0, state.remainingTime - dt);
   updateParticles(dt);
   updateHUD();
+
+  // Skip island movement while inside a location
+  if (state.activeLocationId) return;
 
   if (explorer.messageTimer > 0) {
     explorer.messageTimer = Math.max(0, explorer.messageTimer - dt);
@@ -1329,7 +1406,7 @@ function drawLockedLocations() {
     if (loc.unlocked) {
       // Open archway / floor ring once unlocked
       ctx.strokeStyle = loc.color;
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = 0.7;
       ctx.lineWidth = 2.5;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
@@ -1338,11 +1415,31 @@ function drawLockedLocations() {
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
 
-      ctx.fillStyle = "rgba(78, 205, 196, 0.14)";
+      ctx.fillStyle = "rgba(78, 205, 196, 0.16)";
       ctx.beginPath();
       ctx.arc(0, 0, loc.radius - 2, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+
+      if (nearbyLoc === loc) {
+        const label = `[E] Enter ${loc.name}`;
+        ctx.save();
+        ctx.font = "bold 10px system-ui, sans-serif";
+        const bw = Math.max(92, ctx.measureText(label).width + 16);
+        ctx.translate(loc.x, loc.y - 34);
+        ctx.fillStyle = "rgba(8, 22, 34, 0.88)";
+        ctx.strokeStyle = loc.color;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(-bw / 2, -10, bw, 19, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = loc.color;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, 0, -0.5);
+        ctx.restore();
+      }
       continue;
     }
 
@@ -1407,27 +1504,132 @@ function drawLockedLocations() {
   }
 }
 
+function drawLocationInterior(loc) {
+  const t = state.elapsedTime;
+  const w = CANVAS_WIDTH;
+  const h = CANVAS_HEIGHT;
+
+  if (loc.id === "rune-gate") {
+    const bg = ctx.createRadialGradient(w / 2, h / 2 - 20, 40, w / 2, h / 2, 520);
+    bg.addColorStop(0, "#173c46");
+    bg.addColorStop(1, "#09181f");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Stone pillars with glowing teal runes
+    for (const px of [180, 320, 640, 780]) {
+      ctx.fillStyle = "#2b3d44";
+      ctx.fillRect(px - 22, 95, 44, 290);
+      ctx.fillStyle = `rgba(78, 205, 196, ${0.45 + 0.35 * Math.sin(t * 2.5 + px)})`;
+      ctx.fillRect(px - 3, 140, 6, 170);
+    }
+
+    // Central altar
+    ctx.fillStyle = "#394d54";
+    ctx.beginPath();
+    ctx.roundRect(w / 2 - 90, 260, 180, 66, 10);
+    ctx.fill();
+    ctx.strokeStyle = "#4ecdc4";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(w / 2, 210 + Math.sin(t * 2) * 6, 36, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (loc.id === "smugglers-cove") {
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, "#1b2630");
+    bg.addColorStop(0.55, "#2b2a26");
+    bg.addColorStop(1, "#0f3f52");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Sandy ledge
+    ctx.fillStyle = "#b59660";
+    ctx.beginPath();
+    ctx.ellipse(w / 2, 330, 380, 105, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Treasure chest
+    ctx.fillStyle = "#7a4e26";
+    ctx.strokeStyle = "#e0b341";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(w / 2 - 58, 235, 116, 72, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#e0b341";
+    ctx.fillRect(w / 2 - 10, 265, 20, 18);
+
+    // Warm lantern glow
+    const glow = ctx.createRadialGradient(w / 2, 250, 10, w / 2, 250, 220);
+    glow.addColorStop(0, "rgba(255, 215, 120, 0.28)");
+    glow.addColorStop(1, "rgba(255, 215, 120, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+  } else if (loc.id === "lighthouse-vault") {
+    const bg = ctx.createRadialGradient(w / 2, h / 2, 30, w / 2, h / 2, 500);
+    bg.addColorStop(0, "#2f2c2a");
+    bg.addColorStop(1, "#0d161d");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Sweeping golden lighthouse beam
+    ctx.save();
+    ctx.translate(w / 2, 220);
+    ctx.rotate(t * 0.6);
+    const beam = ctx.createLinearGradient(0, 0, 420, 0);
+    beam.addColorStop(0, "rgba(255, 226, 122, 0.35)");
+    beam.addColorStop(1, "rgba(255, 226, 122, 0)");
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(440, -70);
+    ctx.lineTo(440, 70);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Central relic pedestal
+    ctx.fillStyle = "#48545c";
+    ctx.strokeStyle = "#ff9f43";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(w / 2, 220, 68, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffe27a";
+    ctx.beginPath();
+    ctx.arc(w / 2, 220, 22 + Math.sin(t * 3) * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 // Render the current frame
 function render() {
-  // Apply camera transform for world space
-  ctx.save();
-  ctx.translate(CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2);
-  ctx.scale(camera.zoom, camera.zoom);
-  ctx.translate(-camera.x, -camera.y);
+  const activeLoc = getActiveLocation();
+  if (activeLoc) {
+    drawLocationInterior(activeLoc);
+  } else {
+    // Apply camera transform for world space
+    ctx.save();
+    ctx.translate(CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2);
+    ctx.scale(camera.zoom, camera.zoom);
+    ctx.translate(-camera.x, -camera.y);
 
-  drawOcean();
-  drawShoreAndBeach();
-  drawGrass();
-  drawPondAndStream();
-  drawRocks();
-  drawLockedLocations();
-  drawClues();
-  drawForestTrees();
-  drawExplorer();
-  drawParticles();
-  drawPalmTrees();
+    drawOcean();
+    drawShoreAndBeach();
+    drawGrass();
+    drawPondAndStream();
+    drawRocks();
+    drawLockedLocations();
+    drawClues();
+    drawForestTrees();
+    drawExplorer();
+    drawParticles();
+    drawPalmTrees();
 
-  ctx.restore();
+    ctx.restore();
+  }
 
   // Pause overlay in screen space
   if (!state.running) {
