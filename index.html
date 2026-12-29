@@ -89,6 +89,19 @@
         </div>
       </div>
 
+      <div id="time-up-overlay" class="level-complete-overlay hidden" role="dialog" aria-label="Time Expired">
+        <div class="level-complete-card" style="border-color:#ff6b6b;">
+          <h2 style="color:#ff6b6b;">⏳ Time's Up!</h2>
+          <p class="level-complete-sub">The tide rose before you finished investigating Level 2. Try again!</p>
+          <div class="level-complete-stats">
+            <div><span>Score</span><strong id="timeup-score">0</strong></div>
+            <div><span>Clues</span><strong id="timeup-clues">0 / 5</strong></div>
+            <div><span>Level</span><strong id="timeup-level">2</strong></div>
+          </div>
+          <button id="retry-level-btn" class="examine-btn" type="button">Retry Level 2</button>
+        </div>
+      </div>
+
       <canvas id="game-canvas" width="960" height="540" aria-label="Island Mystery Game Canvas">
         Your browser does not support the HTML5 Canvas element.
       </canvas>

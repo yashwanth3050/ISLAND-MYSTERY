@@ -34,6 +34,11 @@ const completeClues = document.getElementById("complete-clues");
 const completeTime = document.getElementById("complete-time");
 const playAgainBtn = document.getElementById("play-again-btn");
 const nextLevelBtn = document.getElementById("next-level-btn");
+const timeUpOverlay = document.getElementById("time-up-overlay");
+const timeupScore = document.getElementById("timeup-score");
+const timeupClues = document.getElementById("timeup-clues");
+const timeupLevel = document.getElementById("timeup-level");
+const retryLevelBtn = document.getElementById("retry-level-btn");
 
 // Scale backing store for sharp rendering on high-DPI displays
 function setupCanvas() {
@@ -138,6 +143,7 @@ function resetLevel() {
 
   statusText.textContent = "Running";
   levelCompleteOverlay.classList.add("hidden");
+  timeUpOverlay.classList.add("hidden");
   inventoryPanel.classList.add("hidden");
   locationOverlay.classList.add("hidden");
   updateHUD();
@@ -944,6 +950,7 @@ function startLevel2() {
 }
 
 nextLevelBtn.addEventListener("click", startLevel2);
+retryLevelBtn.addEventListener("click", startLevel2);
 
 // Check whether a point stays on the walkable island and clear of obstacles
 function isWalkable(x, y) {
@@ -1059,6 +1066,17 @@ function update(dt) {
   updateLevel2Elements();
   updateParticles(dt);
   updateHUD();
+
+  // Fail state when Level 2 countdown expires
+  if (state.level >= 2 && state.remainingTime <= 0 && !state.levelComplete) {
+    state.running = false;
+    statusText.textContent = "Time Up";
+    timeupScore.textContent = String(state.score);
+    timeupClues.textContent = `${state.cluesCollected} / ${state.totalClues}`;
+    timeupLevel.textContent = String(state.level);
+    timeUpOverlay.classList.remove("hidden");
+    return;
+  }
 
   // Skip island movement while inside a location
   if (state.activeLocationId) return;
