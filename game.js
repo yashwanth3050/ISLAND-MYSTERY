@@ -488,13 +488,15 @@ const puzzleState = {
   // 3. Interpreting clues (Lighthouse Vault)
   riddleFeedback: "",
   puzzleFeedback: "",
+  feedbackType: "", // "success" | "error" | ""
 };
 
 function completeLocationPuzzle(loc) {
   if (loc.investigated) return;
   loc.investigated = true;
   state.score += 250;
-  puzzleState.puzzleFeedback = "";
+  puzzleState.puzzleFeedback = "✓ Puzzle solved! (+250 pts)";
+  puzzleState.feedbackType = "success";
   updateHUD();
   updateLocationOverlay();
 }
@@ -521,14 +523,16 @@ function renderLocationPuzzle(loc) {
       btn.addEventListener("click", () => {
         if (sym === target) {
           puzzleState.matchProgress += 1;
-          puzzleState.puzzleFeedback = "Matched!";
+          puzzleState.puzzleFeedback = "✓ Correct symbol matched!";
+          puzzleState.feedbackType = "success";
           if (puzzleState.matchProgress >= puzzleState.matchSequence.length) {
             completeLocationPuzzle(loc);
             return;
           }
         } else {
           puzzleState.matchProgress = 0;
-          puzzleState.puzzleFeedback = "Wrong symbol — try again!";
+          puzzleState.puzzleFeedback = "✗ Wrong symbol — sequence reset!";
+          puzzleState.feedbackType = "error";
         }
         renderLocationPuzzle(loc);
       });
@@ -552,14 +556,16 @@ function renderLocationPuzzle(loc) {
         const expected = puzzleState.arrangeOrder[puzzleState.arrangePicked.length];
         if (item === expected) {
           puzzleState.arrangePicked.push(item);
-          puzzleState.puzzleFeedback = "Correct placement!";
+          puzzleState.puzzleFeedback = `✓ Placed ${item} correctly!`;
+          puzzleState.feedbackType = "success";
           if (puzzleState.arrangePicked.length === puzzleState.arrangeOrder.length) {
             completeLocationPuzzle(loc);
             return;
           }
         } else {
           puzzleState.arrangePicked = [];
-          puzzleState.puzzleFeedback = "Wrong order — reset!";
+          puzzleState.puzzleFeedback = "✗ Wrong order — try again!";
+          puzzleState.feedbackType = "error";
         }
         renderLocationPuzzle(loc);
       });
@@ -581,7 +587,8 @@ function renderLocationPuzzle(loc) {
         if (year === "1742") {
           completeLocationPuzzle(loc);
         } else {
-          puzzleState.puzzleFeedback = "Check the Brass Key clue in your inventory!";
+          puzzleState.puzzleFeedback = "✗ Incorrect — check the Brass Key clue!";
+          puzzleState.feedbackType = "error";
           renderLocationPuzzle(loc);
         }
       });
@@ -591,7 +598,7 @@ function renderLocationPuzzle(loc) {
 
   if (puzzleState.puzzleFeedback) {
     const fb = document.createElement("span");
-    fb.className = "puzzle-status";
+    fb.className = `puzzle-status${puzzleState.feedbackType ? ` ${puzzleState.feedbackType}` : ""}`;
     fb.textContent = puzzleState.puzzleFeedback;
     locationPuzzle.appendChild(fb);
   }

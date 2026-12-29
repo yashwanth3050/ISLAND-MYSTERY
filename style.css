@@ -433,3 +433,20 @@ body {
   color: #ffe27a;
   margin-left: 4px;
 }
+
+.puzzle-status.success {
+  color: #4ecdc4;
+  font-weight: 700;
+}
+
+.puzzle-status.error {
+  color: #ff6b6b;
+  font-weight: 700;
+  animation: puzzle-shake 0.25s ease;
+}
+
+@keyframes puzzle-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
