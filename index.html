@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Island Mystery</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-wrapper">
+    <header class="game-header">
+      <h1>Island Mystery</h1>
+      <span id="status-text">Running</span>
+    </header>
+
+    <main class="canvas-container">
+      <canvas id="game-canvas" width="960" height="540" aria-label="Island Mystery Game Canvas">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+    </main>
+
+    <footer class="game-footer">
+      <span>Press <strong>P</strong> to pause / resume</span>
+      <span id="fps-counter">FPS: --</span>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
