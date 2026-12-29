@@ -73,6 +73,19 @@
         </div>
       </div>
 
+      <div id="level-complete-overlay" class="level-complete-overlay hidden" role="dialog" aria-label="Level Complete">
+        <div class="level-complete-card">
+          <h2>🎉 Level 1 Complete!</h2>
+          <p class="level-complete-sub">You collected the clues, solved the introductory puzzle, and unlocked the destination.</p>
+          <div class="level-complete-stats">
+            <div><span>Score</span><strong id="complete-score">0</strong></div>
+            <div><span>Clues</span><strong id="complete-clues">5 / 5</strong></div>
+            <div><span>Time Left</span><strong id="complete-time">00:00</strong></div>
+          </div>
+          <button id="play-again-btn" class="examine-btn" type="button">Play Again</button>
+        </div>
+      </div>
+
       <canvas id="game-canvas" width="960" height="540" aria-label="Island Mystery Game Canvas">
         Your browser does not support the HTML5 Canvas element.
       </canvas>

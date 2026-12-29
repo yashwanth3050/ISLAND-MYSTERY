@@ -479,3 +479,70 @@ body {
   25% { transform: translateX(-4px); }
   75% { transform: translateX(4px); }
 }
+
+.level-complete-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 18, 27, 0.78);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+.level-complete-overlay.hidden {
+  display: none;
+}
+
+.level-complete-card {
+  width: min(420px, 90%);
+  background: rgba(14, 34, 52, 0.96);
+  border: 2px solid #ffe27a;
+  border-radius: 14px;
+  padding: 24px 28px;
+  text-align: center;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.level-complete-card h2 {
+  font-size: 1.45rem;
+  color: #ffe27a;
+}
+
+.level-complete-sub {
+  font-size: 0.88rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.level-complete-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  padding: 12px;
+  background: rgba(8, 22, 34, 0.65);
+  border: 1px solid rgba(78, 205, 196, 0.3);
+  border-radius: 8px;
+}
+
+.level-complete-stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.level-complete-stats span {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.level-complete-stats strong {
+  font-size: 1.05rem;
+  color: var(--text);
+}

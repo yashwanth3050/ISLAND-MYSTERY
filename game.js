@@ -28,6 +28,11 @@ const locationPuzzle = document.getElementById("location-puzzle");
 const locationInvestigateBtn = document.getElementById("location-investigate-btn");
 const locationExitBtn = document.getElementById("location-exit-btn");
 const objectiveText = document.getElementById("objective-text");
+const levelCompleteOverlay = document.getElementById("level-complete-overlay");
+const completeScore = document.getElementById("complete-score");
+const completeClues = document.getElementById("complete-clues");
+const completeTime = document.getElementById("complete-time");
+const playAgainBtn = document.getElementById("play-again-btn");
 
 // Scale backing store for sharp rendering on high-DPI displays
 function setupCanvas() {
@@ -53,6 +58,7 @@ const state = {
   inventoryOpen: false,
   selectedClueId: null,
   activeLocationId: null,
+  levelComplete: false,
 };
 
 function formatTime(seconds) {
@@ -79,6 +85,66 @@ function updateHUD() {
   updateObjective();
 }
 
+function checkLevelCompletion() {
+  if (state.levelComplete) return;
+
+  const hasAllClues = state.cluesCollected >= state.totalClues;
+  const solvedIntroPuzzle = lockedLocations.some((l) => l.investigated);
+  const unlockedDestination = lockedLocations.some((l) => l.unlocked && l.id === "lighthouse-vault")
+    || lockedLocations.every((l) => l.unlocked);
+
+  if (hasAllClues && solvedIntroPuzzle && unlockedDestination) {
+    state.levelComplete = true;
+    state.running = false;
+    statusText.textContent = "Complete";
+    completeScore.textContent = String(state.score);
+    completeClues.textContent = `${state.cluesCollected} / ${state.totalClues}`;
+    completeTime.textContent = formatTime(state.remainingTime);
+    levelCompleteOverlay.classList.remove("hidden");
+  }
+}
+
+function resetLevel() {
+  state.running = true;
+  state.levelComplete = false;
+  state.score = 0;
+  state.cluesCollected = 0;
+  state.remainingTime = 180;
+  state.inventory = [];
+  state.inventoryOpen = false;
+  state.selectedClueId = null;
+  state.activeLocationId = null;
+
+  explorer.x = CANVAS_WIDTH / 2 - 12;
+  explorer.y = CANVAS_HEIGHT / 2 + 16;
+  explorer.vx = 0;
+  explorer.vy = 0;
+  explorer.message = "";
+  explorer.messageTimer = 0;
+
+  for (const clue of clues) {
+    clue.collected = false;
+    clue.examined = false;
+  }
+  for (const loc of lockedLocations) {
+    loc.unlocked = false;
+    loc.investigated = false;
+  }
+  puzzleState.matchProgress = 0;
+  puzzleState.arrangePicked = [];
+  puzzleState.puzzleFeedback = "";
+  puzzleState.feedbackType = "";
+
+  statusText.textContent = "Running";
+  levelCompleteOverlay.classList.add("hidden");
+  inventoryPanel.classList.add("hidden");
+  locationOverlay.classList.add("hidden");
+  updateHUD();
+  renderInventory();
+}
+
+playAgainBtn.addEventListener("click", resetLevel);
+
 function updateObjective() {
   if (!objectiveText) return;
 
@@ -86,8 +152,8 @@ function updateObjective() {
   const unlockedCount = lockedLocations.filter((l) => l.unlocked).length;
   const examinedCount = clues.filter((c) => c.examined).length;
 
-  if (solvedCount === lockedLocations.length) {
-    objectiveText.textContent = "Level 1 Complete! All island mysteries solved!";
+  if (state.levelComplete) {
+    objectiveText.textContent = "Level 1 Complete! All objectives achieved!";
   } else if (state.cluesCollected === 0) {
     objectiveText.textContent = "Walk to the glowing Mysterious Note nearby and press E to collect it.";
   } else if (examinedCount === 0) {
@@ -97,7 +163,7 @@ function updateObjective() {
   } else if (solvedCount === 0) {
     objectiveText.textContent = "Press E to enter your unlocked location and solve its puzzle!";
   } else {
-    objectiveText.textContent = `Great work! Solve remaining puzzles (${solvedCount}/${lockedLocations.length} done).`;
+    objectiveText.textContent = `Finish Level 1: collect all clues (${state.cluesCollected}/${state.totalClues}) and unlock the Lighthouse Vault.`;
   }
 }
 
@@ -320,6 +386,7 @@ function triggerInteract() {
       explorer.message = `Found ${nearby.name}! (+${nearby.points})`;
       explorer.messageTimer = 1.6;
     }
+    checkLevelCompletion();
     return;
   }
 
@@ -336,6 +403,7 @@ function triggerInteract() {
       updateHUD();
       explorer.message = `Unlocked ${nearbyLoc.name}! (+${nearbyLoc.points})`;
       explorer.messageTimer = 2.2;
+      checkLevelCompletion();
     } else {
       const missing = getMissingClueNames(nearbyLoc).join(" & ");
       explorer.message = `Needs: ${missing}`;
@@ -524,6 +592,7 @@ function completeLocationPuzzle(loc) {
   puzzleState.feedbackType = "success";
   updateHUD();
   updateLocationOverlay();
+  checkLevelCompletion();
 }
 
 function renderLocationPuzzle(loc) {
