@@ -20,6 +20,7 @@ const inventoryGrid = document.getElementById("inventory-grid");
 const inventoryToggle = document.getElementById("inventory-toggle");
 const inventoryClose = document.getElementById("inventory-close");
 const inventoryCount = document.getElementById("inventory-count");
+const investigationBox = document.getElementById("investigation-box");
 
 // Scale backing store for sharp rendering on high-DPI displays
 function setupCanvas() {
@@ -43,6 +44,7 @@ const state = {
   remainingTime: 180, // seconds (3 minutes)
   inventory: [],
   inventoryOpen: false,
+  selectedClueId: null,
 };
 
 function formatTime(seconds) {
@@ -98,10 +100,12 @@ const clues = [
     name: "Mysterious Note",
     icon: "📜",
     description: "A weathered message sealed in wax: 'Follow the northern rune.'",
+    insight: "Under the wax seal is a faint sketch of three stones pointing straight toward the island's northern ridge.",
     x: cx - 58,
     y: cy + 8,
     points: 100,
     collected: false,
+    examined: false,
   },
   {
     id: "symbol",
@@ -109,10 +113,12 @@ const clues = [
     name: "Ancient Symbol",
     icon: "🔺",
     description: "A glowing stone carved with a forgotten island crest.",
+    insight: "The triangle matches an old guardian mark: the island's vault opens only when the compass and key are united.",
     x: cx - 64,
     y: cy - 92,
     points: 150,
     collected: false,
+    examined: false,
   },
   {
     id: "map",
@@ -120,10 +126,12 @@ const clues = [
     name: "Old Map",
     icon: "🗺️",
     description: "A torn chart marking hidden spots along the shoreline.",
+    insight: "A red X beside the freshwater pond suggests the island's true treasure was hidden where the stream begins.",
     x: cx - 184,
     y: cy + 32,
     points: 125,
     collected: false,
+    examined: false,
   },
   {
     id: "compass",
@@ -131,10 +139,12 @@ const clues = [
     name: "Golden Compass",
     icon: "🧭",
     description: "A brass compass whose needle hums near the pond.",
+    insight: "Rather than pointing north, the needle locks firmly onto the eastern pond bank—something metallic lies there.",
     x: cx + 22,
     y: cy + 126,
     points: 150,
     collected: false,
+    examined: false,
   },
   {
     id: "key",
@@ -142,12 +152,45 @@ const clues = [
     name: "Brass Key",
     icon: "🗝️",
     description: "An ornate antique key engraved with a wave pattern.",
+    insight: "Salt residue and tiny numerals ('1742') reveal this key belonged to the island's first lighthouse keeper.",
     x: cx + 156,
     y: cy + 18,
     points: 175,
     collected: false,
+    examined: false,
   },
 ];
+
+function renderInvestigationPanel() {
+  const clue = clues.find((c) => c.id === state.selectedClueId && c.collected);
+  if (!clue) {
+    investigationBox.innerHTML = `<div class="investigation-placeholder">Select a collected clue above to examine it for hidden secrets.</div>`;
+    return;
+  }
+
+  if (clue.examined) {
+    investigationBox.innerHTML = `
+      <div class="investigation-top">
+        <span class="investigation-title">${clue.icon} ${clue.name} — Examined</span>
+      </div>
+      <div class="investigation-insight">${clue.insight}</div>
+    `;
+  } else {
+    investigationBox.innerHTML = `
+      <div class="investigation-top">
+        <span class="investigation-title">${clue.icon} ${clue.name}</span>
+        <button id="examine-clue-btn" class="examine-btn" type="button">Examine Clue (+50 pts)</button>
+      </div>
+      <div class="inventory-desc">${clue.description}</div>
+    `;
+    document.getElementById("examine-clue-btn").addEventListener("click", () => {
+      clue.examined = true;
+      state.score += 50;
+      updateHUD();
+      renderInventory();
+    });
+  }
+}
 
 function renderInventory() {
   inventoryCount.textContent = String(state.inventory.length);
@@ -155,9 +198,9 @@ function renderInventory() {
 
   for (const clue of clues) {
     const card = document.createElement("div");
-    card.className = clue.collected ? "inventory-card" : "inventory-card locked";
-
     if (clue.collected) {
+      const isSelected = state.selectedClueId === clue.id;
+      card.className = `inventory-card selectable${isSelected ? " selected" : ""}`;
       card.innerHTML = `
         <div class="inventory-card-top">
           <span class="inventory-icon">${clue.icon}</span>
@@ -165,8 +208,14 @@ function renderInventory() {
         </div>
         <div class="inventory-name">${clue.name}</div>
         <div class="inventory-desc">${clue.description}</div>
+        ${clue.examined ? `<span class="examined-badge">✓ Examined</span>` : ""}
       `;
+      card.addEventListener("click", () => {
+        state.selectedClueId = clue.id;
+        renderInventory();
+      });
     } else {
+      card.className = "inventory-card locked";
       card.innerHTML = `
         <div class="inventory-card-top">
           <span class="inventory-icon">❓</span>
@@ -179,6 +228,8 @@ function renderInventory() {
 
     inventoryGrid.appendChild(card);
   }
+
+  renderInvestigationPanel();
 }
 
 function setInventoryOpen(open) {

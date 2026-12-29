@@ -267,3 +267,84 @@ body {
   line-height: 1.35;
   color: var(--muted);
 }
+
+.inventory-card.selectable {
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.inventory-card.selectable:hover {
+  border-color: var(--accent);
+  background: rgba(24, 52, 74, 0.92);
+  transform: translateY(-1px);
+}
+
+.inventory-card.selected {
+  border-color: #ffe27a;
+  box-shadow: 0 0 0 1px rgba(255, 226, 122, 0.45);
+}
+
+.examined-badge {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #4ecdc4;
+}
+
+.investigation-box {
+  margin-top: auto;
+  padding: 12px 14px;
+  background: rgba(12, 29, 44, 0.92);
+  border: 1px solid rgba(78, 205, 196, 0.38);
+  border-radius: 8px;
+  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.investigation-placeholder {
+  font-size: 0.84rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.investigation-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.investigation-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #ffe27a;
+}
+
+.examine-btn {
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #0b1622;
+  background: var(--accent);
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.examine-btn:hover {
+  background: #6ee0d8;
+}
+
+.investigation-insight {
+  font-size: 0.84rem;
+  line-height: 1.4;
+  color: var(--text);
+  padding-left: 10px;
+  border-left: 3px solid #ffe27a;
+}
