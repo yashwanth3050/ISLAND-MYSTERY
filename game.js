@@ -24,6 +24,7 @@ const investigationBox = document.getElementById("investigation-box");
 const locationOverlay = document.getElementById("location-overlay");
 const locationTitle = document.getElementById("location-title");
 const locationDesc = document.getElementById("location-desc");
+const locationPuzzle = document.getElementById("location-puzzle");
 const locationInvestigateBtn = document.getElementById("location-investigate-btn");
 const locationExitBtn = document.getElementById("location-exit-btn");
 
@@ -474,6 +475,128 @@ function getActiveLocation() {
   return lockedLocations.find((l) => l.id === state.activeLocationId) || null;
 }
 
+// Simple per-location puzzle state
+const puzzleState = {
+  // 1. Matching symbols (Ancient Rune Gate)
+  matchTarget: "🔺",
+  matchChoices: ["🔺", "🌊", "🧭", "🗝️"],
+  matchProgress: 0,
+  matchSequence: ["🔺", "🌊", "🧭"],
+  // 2. Arranging objects (Smuggler's Cove)
+  arrangeOrder: ["Map", "Compass", "Key"],
+  arrangePicked: [],
+  // 3. Interpreting clues (Lighthouse Vault)
+  riddleFeedback: "",
+  puzzleFeedback: "",
+};
+
+function completeLocationPuzzle(loc) {
+  if (loc.investigated) return;
+  loc.investigated = true;
+  state.score += 250;
+  puzzleState.puzzleFeedback = "";
+  updateHUD();
+  updateLocationOverlay();
+}
+
+function renderLocationPuzzle(loc) {
+  locationPuzzle.innerHTML = "";
+  locationInvestigateBtn.style.display = "none";
+
+  if (loc.investigated) return;
+
+  if (loc.id === "rune-gate") {
+    // Match the glowing symbol sequence
+    const target = puzzleState.matchSequence[puzzleState.matchProgress];
+    const prompt = document.createElement("span");
+    prompt.className = "puzzle-status";
+    prompt.textContent = `Match symbol ${puzzleState.matchProgress + 1}/${puzzleState.matchSequence.length}: ${target}`;
+    locationPuzzle.appendChild(prompt);
+
+    for (const sym of puzzleState.matchChoices) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "puzzle-btn";
+      btn.textContent = sym;
+      btn.addEventListener("click", () => {
+        if (sym === target) {
+          puzzleState.matchProgress += 1;
+          puzzleState.puzzleFeedback = "Matched!";
+          if (puzzleState.matchProgress >= puzzleState.matchSequence.length) {
+            completeLocationPuzzle(loc);
+            return;
+          }
+        } else {
+          puzzleState.matchProgress = 0;
+          puzzleState.puzzleFeedback = "Wrong symbol — try again!";
+        }
+        renderLocationPuzzle(loc);
+      });
+      locationPuzzle.appendChild(btn);
+    }
+  } else if (loc.id === "smugglers-cove") {
+    // Arrange objects in order: Map -> Compass -> Key
+    const hint = document.createElement("span");
+    hint.className = "puzzle-status";
+    hint.textContent = `Order: ${puzzleState.arrangePicked.join(" → ") || "Chart, then Guide, then Unlock"}`;
+    locationPuzzle.appendChild(hint);
+
+    for (const item of ["Key", "Map", "Compass"]) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const alreadyPicked = puzzleState.arrangePicked.includes(item);
+      btn.className = `puzzle-btn${alreadyPicked ? " matched" : ""}`;
+      btn.textContent = item;
+      btn.disabled = alreadyPicked;
+      btn.addEventListener("click", () => {
+        const expected = puzzleState.arrangeOrder[puzzleState.arrangePicked.length];
+        if (item === expected) {
+          puzzleState.arrangePicked.push(item);
+          puzzleState.puzzleFeedback = "Correct placement!";
+          if (puzzleState.arrangePicked.length === puzzleState.arrangeOrder.length) {
+            completeLocationPuzzle(loc);
+            return;
+          }
+        } else {
+          puzzleState.arrangePicked = [];
+          puzzleState.puzzleFeedback = "Wrong order — reset!";
+        }
+        renderLocationPuzzle(loc);
+      });
+      locationPuzzle.appendChild(btn);
+    }
+  } else if (loc.id === "lighthouse-vault") {
+    // Interpret clues: what year is engraved on the Brass Key?
+    const hint = document.createElement("span");
+    hint.className = "puzzle-status";
+    hint.textContent = "Clue Riddle: Year on the Brass Key?";
+    locationPuzzle.appendChild(hint);
+
+    for (const year of ["1688", "1742", "1815"]) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "puzzle-btn";
+      btn.textContent = year;
+      btn.addEventListener("click", () => {
+        if (year === "1742") {
+          completeLocationPuzzle(loc);
+        } else {
+          puzzleState.puzzleFeedback = "Check the Brass Key clue in your inventory!";
+          renderLocationPuzzle(loc);
+        }
+      });
+      locationPuzzle.appendChild(btn);
+    }
+  }
+
+  if (puzzleState.puzzleFeedback) {
+    const fb = document.createElement("span");
+    fb.className = "puzzle-status";
+    fb.textContent = puzzleState.puzzleFeedback;
+    locationPuzzle.appendChild(fb);
+  }
+}
+
 function updateLocationOverlay() {
   const loc = getActiveLocation();
   if (!loc) {
@@ -482,29 +605,26 @@ function updateLocationOverlay() {
   }
 
   locationOverlay.classList.remove("hidden");
-  locationTitle.textContent = loc.investigated ? `${loc.name} — Investigated` : loc.name;
+  locationTitle.textContent = loc.investigated ? `${loc.name} — Solved!` : loc.name;
   locationDesc.textContent = loc.investigated ? loc.discoveryText : loc.interiorDesc;
-  locationInvestigateBtn.style.display = loc.investigated ? "none" : "inline-block";
+  renderLocationPuzzle(loc);
 }
 
 function enterLocation(loc) {
   state.activeLocationId = loc.id;
+  puzzleState.puzzleFeedback = "";
   keys.clear();
   updateLocationOverlay();
 }
 
 function exitLocation() {
   state.activeLocationId = null;
+  puzzleState.puzzleFeedback = "";
   updateLocationOverlay();
 }
 
 function investigateActiveLocation() {
-  const loc = getActiveLocation();
-  if (!loc || loc.investigated) return;
-  loc.investigated = true;
-  state.score += 250;
-  updateHUD();
-  updateLocationOverlay();
+  // Puzzles are solved via the interactive controls inside the overlay
 }
 
 locationInvestigateBtn.addEventListener("click", investigateActiveLocation);

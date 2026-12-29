@@ -395,3 +395,41 @@ body {
   gap: 10px;
   flex-shrink: 0;
 }
+
+.location-puzzle {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.puzzle-btn {
+  padding: 5px 11px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  background: rgba(17, 42, 62, 0.9);
+  border: 1px solid rgba(78, 205, 196, 0.45);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.puzzle-btn:hover {
+  background: rgba(78, 205, 196, 0.25);
+  border-color: var(--accent);
+}
+
+.puzzle-btn.matched {
+  background: rgba(78, 205, 196, 0.35);
+  border-color: #ffe27a;
+  color: #ffe27a;
+  cursor: default;
+}
+
+.puzzle-status {
+  font-size: 0.78rem;
+  color: #ffe27a;
+  margin-left: 4px;
+}
