@@ -225,6 +225,14 @@ function resetLevel() {
     loc.unlocked = false;
     loc.investigated = false;
   }
+  for (const combo of clueCombinations) {
+    combo.unlocked = false;
+  }
+  hiddenLocation.revealed = false;
+  hiddenLocation.claimed = false;
+  tideShift.phase = 0;
+  hazardCooldown = 0;
+  particles.length = 0;
   puzzleState.matchProgress = 0;
   puzzleState.arrangePicked = [];
   puzzleState.puzzleFeedback = "";
