@@ -133,6 +133,28 @@ function isWalkable(x, y) {
   return true;
 }
 
+// Camera system that smoothly follows the player inside world bounds
+const camera = {
+  x: explorer.x,
+  y: explorer.y,
+  zoom: 1.22,
+  followSpeed: 6,
+};
+
+function updateCamera(dt) {
+  const halfViewW = CANVAS_WIDTH / (2 * camera.zoom);
+  const halfViewH = CANVAS_HEIGHT / (2 * camera.zoom);
+
+  // Smoothly lerp toward the explorer
+  const t = Math.min(1, camera.followSpeed * dt);
+  camera.x += (explorer.x - camera.x) * t;
+  camera.y += (explorer.y - camera.y) * t;
+
+  // Clamp camera so the viewport stays inside the world
+  camera.x = Math.max(halfViewW, Math.min(CANVAS_WIDTH - halfViewW, camera.x));
+  camera.y = Math.max(halfViewH, Math.min(CANVAS_HEIGHT - halfViewH, camera.y));
+}
+
 // Update game logic
 function update(dt) {
   state.elapsedTime += dt;
@@ -148,6 +170,7 @@ function update(dt) {
     // Gently bleed off remaining momentum while interacting
     explorer.vx *= Math.max(0, 1 - 10 * dt);
     explorer.vy *= Math.max(0, 1 - 10 * dt);
+    updateCamera(dt);
     return;
   }
 
@@ -220,6 +243,8 @@ function update(dt) {
   } else {
     explorer.animState = "idle";
   }
+
+  updateCamera(dt);
 }
 
 // Deterministic pseudo-random generator so the island looks consistent every load
@@ -752,6 +777,12 @@ function drawExplorer() {
 
 // Render the current frame
 function render() {
+  // Apply camera transform for world space
+  ctx.save();
+  ctx.translate(CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2);
+  ctx.scale(camera.zoom, camera.zoom);
+  ctx.translate(-camera.x, -camera.y);
+
   drawOcean();
   drawShoreAndBeach();
   drawGrass();
@@ -761,7 +792,9 @@ function render() {
   drawExplorer();
   drawPalmTrees();
 
-  // Pause overlay if paused
+  ctx.restore();
+
+  // Pause overlay in screen space
   if (!state.running) {
     ctx.fillStyle = "rgba(8, 18, 27, 0.55)";
     ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
@@ -769,7 +802,7 @@ function render() {
     ctx.font = "bold 36px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("PAUSED", cx, cy);
+    ctx.fillText("PAUSED", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2);
   }
 }
 
