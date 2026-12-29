@@ -87,15 +87,48 @@ window.addEventListener("blur", () => {
   keys.clear();
 });
 
-// Check whether a point stays on the walkable island (inside beach, outside pond)
+// Check whether a point stays on the walkable island and clear of obstacles
 function isWalkable(x, y) {
+  const pad = explorer.radius;
+
+  // 1. Surrounding ocean boundary (keep explorer on the beach)
   const dx = (x - CANVAS_WIDTH / 2) / 260;
   const dy = (y - CANVAS_HEIGHT / 2) / 162;
   if (dx * dx + dy * dy > 1) return false;
 
-  const px = (x - pond.x) / (pond.rx + explorer.radius * 0.5);
-  const py = (y - pond.y) / (pond.ry + explorer.radius * 0.5);
+  // 2. Interior pond water boundary
+  const px = (x - pond.x) / (pond.rx + pad * 0.5);
+  const py = (y - pond.y) / (pond.ry + pad * 0.5);
   if (px * px + py * py < 1) return false;
+
+  // 3. Rocks (elliptical collision rotated to match each rock)
+  for (const r of rocks) {
+    const rx = x - r.x;
+    const ry = y - r.y;
+    const cos = Math.cos(-r.rot);
+    const sin = Math.sin(-r.rot);
+    const localX = rx * cos - ry * sin;
+    const localY = rx * sin + ry * cos;
+    const ex = localX / (r.rx + pad * 0.65);
+    const ey = localY / (r.ry + pad * 0.65);
+    if (ex * ex + ey * ey < 1) return false;
+  }
+
+  // 4. Forest trees (trunk/inner canopy collision)
+  for (const t of forestTrees) {
+    const tx = x - t.x;
+    const ty = y - t.y;
+    const minDist = t.r * 0.45 + pad * 0.6;
+    if (tx * tx + ty * ty < minDist * minDist) return false;
+  }
+
+  // 5. Palm trees (trunk collision)
+  for (const p of palmTrees) {
+    const tx = x - p.x;
+    const ty = y - (p.y + 6 * p.scale);
+    const minDist = 7 * p.scale + pad * 0.55;
+    if (tx * tx + ty * ty < minDist * minDist) return false;
+  }
 
   return true;
 }
