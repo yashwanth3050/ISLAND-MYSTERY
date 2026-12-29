@@ -288,10 +288,28 @@ function triggerInteract() {
       explorer.message = `Found ${nearby.name}! (+${nearby.points})`;
       explorer.messageTimer = 1.6;
     }
-  } else {
-    explorer.message = "Inspecting...";
-    explorer.messageTimer = 1.0;
+    return;
   }
+
+  const nearbyLoc = findNearbyLockedLocation();
+  if (nearbyLoc) {
+    if (hasRequiredClues(nearbyLoc)) {
+      nearbyLoc.unlocked = true;
+      state.score += nearbyLoc.points;
+      spawnCollectBurst(nearbyLoc.x, nearbyLoc.y);
+      updateHUD();
+      explorer.message = `Unlocked ${nearbyLoc.name}! (+${nearbyLoc.points})`;
+      explorer.messageTimer = 2.2;
+    } else {
+      const missing = getMissingClueNames(nearbyLoc).join(" & ");
+      explorer.message = `Needs: ${missing}`;
+      explorer.messageTimer = 1.8;
+    }
+    return;
+  }
+
+  explorer.message = "Inspecting...";
+  explorer.messageTimer = 1.0;
 }
 
 // Short sparkle particles when collecting a clue
@@ -380,6 +398,71 @@ window.addEventListener("blur", () => {
   keys.clear();
 });
 
+// Locked locations that open once their required clue(s) are collected
+const lockedLocations = [
+  {
+    id: "rune-gate",
+    name: "Ancient Rune Gate",
+    x: cx - 32,
+    y: cy - 64,
+    radius: 22,
+    requiredClues: ["symbol"],
+    unlocked: false,
+    points: 200,
+    color: "#4ecdc4",
+  },
+  {
+    id: "smugglers-cove",
+    name: "Smuggler's Cove",
+    x: cx - 216,
+    y: cy + 28,
+    radius: 22,
+    requiredClues: ["map"],
+    unlocked: false,
+    points: 200,
+    color: "#e0b341",
+  },
+  {
+    id: "lighthouse-vault",
+    name: "Lighthouse Vault",
+    x: cx + 148,
+    y: cy + 56,
+    radius: 22,
+    requiredClues: ["compass", "key"],
+    unlocked: false,
+    points: 300,
+    color: "#ff9f43",
+  },
+];
+
+function hasRequiredClues(location) {
+  return location.requiredClues.every((id) => {
+    const clue = clues.find((c) => c.id === id);
+    return clue && clue.collected;
+  });
+}
+
+function getMissingClueNames(location) {
+  return location.requiredClues
+    .map((id) => clues.find((c) => c.id === id))
+    .filter((clue) => clue && !clue.collected)
+    .map((clue) => clue.name);
+}
+
+function findNearbyLockedLocation() {
+  let closest = null;
+  let closestDist = 56;
+  for (const loc of lockedLocations) {
+    if (loc.unlocked) continue;
+    const dist = Math.hypot(explorer.x - loc.x, explorer.y - loc.y);
+    if (dist <= closestDist) {
+      closest = loc;
+      closestDist = dist;
+    }
+  }
+  return closest;
+}
+
 // Check whether a point stays on the walkable island and clear of obstacles
 function isWalkable(x, y) {
   const pad = explorer.radius;
@@ -421,6 +504,15 @@ function isWalkable(x, y) {
     const ty = y - (p.y + 6 * p.scale);
     const minDist = 7 * p.scale + pad * 0.55;
     if (tx * tx + ty * ty < minDist * minDist) return false;
+  }
+
+  // 6. Locked locations (solid until unlocked)
+  for (const loc of lockedLocations) {
+    if (loc.unlocked) continue;
+    const lx = x - loc.x;
+    const ly = y - loc.y;
+    const minDist = loc.radius * 0.72 + pad * 0.55;
+    if (lx * lx + ly * ly < minDist * minDist) return false;
   }
 
   return true;
@@ -1227,6 +1319,94 @@ function drawClues() {
   }
 }
 
+function drawLockedLocations() {
+  const nearbyLoc = findNearbyLockedLocation();
+
+  for (const loc of lockedLocations) {
+    ctx.save();
+    ctx.translate(loc.x, loc.y);
+
+    if (loc.unlocked) {
+      // Open archway / floor ring once unlocked
+      ctx.strokeStyle = loc.color;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, loc.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+
+      ctx.fillStyle = "rgba(78, 205, 196, 0.14)";
+      ctx.beginPath();
+      ctx.arc(0, 0, loc.radius - 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
+
+    const pulse = 0.5 + 0.5 * Math.sin(state.elapsedTime * 3.5);
+    const canUnlock = hasRequiredClues(loc);
+
+    // Outer barrier glow
+    ctx.fillStyle = canUnlock
+      ? `rgba(255, 226, 122, ${0.18 + pulse * 0.2})`
+      : `rgba(255, 107, 107, ${0.14 + pulse * 0.12})`;
+    ctx.beginPath();
+    ctx.arc(0, 0, loc.radius + 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Stone gate / vault base
+    ctx.fillStyle = "#48545c";
+    ctx.strokeStyle = canUnlock ? "#ffe27a" : "#222b30";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, loc.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner door symbol
+    ctx.fillStyle = "#263138";
+    ctx.beginPath();
+    ctx.arc(0, 0, loc.radius - 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Lock icon
+    ctx.fillStyle = canUnlock ? "#ffe27a" : "#d96b6b";
+    ctx.font = "bold 14px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(canUnlock ? "🔓" : "🔒", 0, 1);
+
+    ctx.restore();
+
+    // Floating status prompt when explorer approaches
+    if (nearbyLoc === loc) {
+      const label = canUnlock
+        ? `[E] Unlock ${loc.name}`
+        : `Locked: ${getMissingClueNames(loc).join(" & ")}`;
+      ctx.save();
+      ctx.font = "bold 10px system-ui, sans-serif";
+      const tw = ctx.measureText(label).width;
+      const bw = Math.max(88, tw + 16);
+      ctx.translate(loc.x, loc.y - 34);
+      ctx.fillStyle = "rgba(8, 22, 34, 0.88)";
+      ctx.strokeStyle = canUnlock ? "#ffe27a" : "#ff6b6b";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(-bw / 2, -10, bw, 19, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = canUnlock ? "#ffe27a" : "#ff9e9e";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, 0, -0.5);
+      ctx.restore();
+    }
+  }
+}
+
 // Render the current frame
 function render() {
   // Apply camera transform for world space
@@ -1240,6 +1420,7 @@ function render() {
   drawGrass();
   drawPondAndStream();
   drawRocks();
+  drawLockedLocations();
   drawClues();
   drawForestTrees();
   drawExplorer();
