@@ -33,8 +33,12 @@ const keys = new Set();
 const explorer = {
   x: CANVAS_WIDTH / 2 - 12,
   y: CANVAS_HEIGHT / 2 + 16,
+  vx: 0,
+  vy: 0,
   radius: 11,
-  speed: 135,
+  maxSpeed: 155,
+  accel: 920,
+  friction: 820,
   facingX: 0,
   facingY: 1,
   animState: "idle", // "idle" | "walk" | "interact"
@@ -78,6 +82,11 @@ window.addEventListener("keyup", (event) => {
   keys.delete(event.key.toLowerCase());
 });
 
+// Prevent stuck keys when switching tabs or windows
+window.addEventListener("blur", () => {
+  keys.clear();
+});
+
 // Check whether a point stays on the walkable island (inside beach, outside pond)
 function isWalkable(x, y) {
   const dx = (x - CANVAS_WIDTH / 2) / 260;
@@ -103,31 +112,78 @@ function update(dt) {
   if (explorer.interactTimer > 0) {
     explorer.interactTimer = Math.max(0, explorer.interactTimer - dt);
     explorer.animState = "interact";
+    // Gently bleed off remaining momentum while interacting
+    explorer.vx *= Math.max(0, 1 - 10 * dt);
+    explorer.vy *= Math.max(0, 1 - 10 * dt);
     return;
   }
 
   // Movement input
-  let moveX = 0;
-  let moveY = 0;
-  if (keys.has("w") || keys.has("arrowup")) moveY -= 1;
-  if (keys.has("s") || keys.has("arrowdown")) moveY += 1;
-  if (keys.has("a") || keys.has("arrowleft")) moveX -= 1;
-  if (keys.has("d") || keys.has("arrowright")) moveX += 1;
+  let inputX = 0;
+  let inputY = 0;
+  if (keys.has("w") || keys.has("arrowup")) inputY -= 1;
+  if (keys.has("s") || keys.has("arrowdown")) inputY += 1;
+  if (keys.has("a") || keys.has("arrowleft")) inputX -= 1;
+  if (keys.has("d") || keys.has("arrowright")) inputX += 1;
 
-  if (moveX !== 0 || moveY !== 0) {
-    const len = Math.hypot(moveX, moveY);
-    moveX /= len;
-    moveY /= len;
+  if (inputX !== 0 || inputY !== 0) {
+    const len = Math.hypot(inputX, inputY);
+    inputX /= len;
+    inputY /= len;
 
-    explorer.facingX = moveX;
-    explorer.facingY = moveY;
+    // Accelerate smoothly toward target velocity
+    const targetVx = inputX * explorer.maxSpeed;
+    const targetVy = inputY * explorer.maxSpeed;
+    const step = explorer.accel * dt;
+    const dvx = targetVx - explorer.vx;
+    const dvy = targetVy - explorer.vy;
+    const dLen = Math.hypot(dvx, dvy);
+    if (dLen <= step) {
+      explorer.vx = targetVx;
+      explorer.vy = targetVy;
+    } else {
+      explorer.vx += (dvx / dLen) * step;
+      explorer.vy += (dvy / dLen) * step;
+    }
+
+    // Smoothly turn facing direction toward input
+    const turnRate = Math.min(1, 14 * dt);
+    const fx = explorer.facingX + (inputX - explorer.facingX) * turnRate;
+    const fy = explorer.facingY + (inputY - explorer.facingY) * turnRate;
+    const fLen = Math.hypot(fx, fy) || 1;
+    explorer.facingX = fx / fLen;
+    explorer.facingY = fy / fLen;
+  } else {
+    // Decelerate smoothly when no keys are held
+    const speed = Math.hypot(explorer.vx, explorer.vy);
+    const drop = explorer.friction * dt;
+    if (speed <= drop) {
+      explorer.vx = 0;
+      explorer.vy = 0;
+    } else {
+      explorer.vx -= (explorer.vx / speed) * drop;
+      explorer.vy -= (explorer.vy / speed) * drop;
+    }
+  }
+
+  // Apply velocity with axis-separated sliding collision
+  const speed = Math.hypot(explorer.vx, explorer.vy);
+  if (speed > 2) {
+    const nextX = explorer.x + explorer.vx * dt;
+    const nextY = explorer.y + explorer.vy * dt;
+    if (isWalkable(nextX, explorer.y)) {
+      explorer.x = nextX;
+    } else {
+      explorer.vx = 0;
+    }
+    if (isWalkable(explorer.x, nextY)) {
+      explorer.y = nextY;
+    } else {
+      explorer.vy = 0;
+    }
+
     explorer.animState = "walk";
-    explorer.walkCycle += dt * 11;
-
-    const nextX = explorer.x + moveX * explorer.speed * dt;
-    const nextY = explorer.y + moveY * explorer.speed * dt;
-    if (isWalkable(nextX, explorer.y)) explorer.x = nextX;
-    if (isWalkable(explorer.x, nextY)) explorer.y = nextY;
+    explorer.walkCycle += dt * (4 + (speed / explorer.maxSpeed) * 8);
   } else {
     explorer.animState = "idle";
   }
