@@ -33,6 +33,7 @@ const completeScore = document.getElementById("complete-score");
 const completeClues = document.getElementById("complete-clues");
 const completeTime = document.getElementById("complete-time");
 const playAgainBtn = document.getElementById("play-again-btn");
+const nextLevelBtn = document.getElementById("next-level-btn");
 
 // Scale backing store for sharp rendering on high-DPI displays
 function setupCanvas() {
@@ -758,6 +759,149 @@ function findNearbyLockedLocation() {
   return closest;
 }
 
+// Level 2 dynamic environment elements
+const shiftingPlatforms = [
+  { baseX: cx + 76, baseY: cy + 28, ampX: 38, ampY: 0, speed: 1.4, w: 34, h: 20, x: cx + 76, y: cy + 28 },
+  { baseX: cx + 48, baseY: cy + 92, ampX: 0, ampY: 28, speed: 1.6, w: 28, h: 22, x: cx + 48, y: cy + 92 },
+];
+
+const changingPathways = [
+  { x: cx - 120, y: cy + 68, r: 24, period: 5.0, offset: 0.0, open: true },
+  { x: cx + 108, y: cy - 36, r: 24, period: 5.5, offset: 2.2, open: true },
+];
+
+const level2Obstacles = [
+  { x: cx - 42, y: cy + 88, rx: 22, ry: 12, rot: 0.25 },
+  { x: cx - 154, y: cy - 12, rx: 20, ry: 11, rot: -0.3 },
+  { x: cx + 178, y: cy - 18, rx: 19, ry: 12, rot: 0.4 },
+  { x: cx + 6, y: cy - 102, rx: 24, ry: 11, rot: -0.15 },
+];
+
+const hiddenLocation = {
+  id: "sunken-shrine",
+  name: "Sunken Shrine",
+  x: cx + 214,
+  y: cy + 96,
+  radius: 20,
+  revealed: false,
+  claimed: false,
+};
+
+function updateLevel2Elements() {
+  if (state.level < 2) return;
+  const t = state.elapsedTime;
+
+  for (const plat of shiftingPlatforms) {
+    plat.x = plat.baseX + Math.sin(t * plat.speed) * plat.ampX;
+    plat.y = plat.baseY + Math.cos(t * plat.speed) * plat.ampY;
+  }
+
+  for (const gate of changingPathways) {
+    const phase = ((t + gate.offset) % gate.period) / gate.period;
+    gate.open = phase < 0.58;
+  }
+
+  // Reveal the hidden Sunken Shrine when the explorer approaches
+  if (!hiddenLocation.revealed) {
+    const dist = Math.hypot(explorer.x - hiddenLocation.x, explorer.y - hiddenLocation.y);
+    if (dist < 95) {
+      hiddenLocation.revealed = true;
+      explorer.message = "Secret found: Sunken Shrine!";
+      explorer.messageTimer = 2.0;
+    }
+  }
+}
+
+function drawLevel2Elements() {
+  if (state.level < 2) return;
+
+  // Shifting platforms
+  for (const plat of shiftingPlatforms) {
+    ctx.save();
+    ctx.translate(plat.x, plat.y);
+    ctx.fillStyle = "rgba(10, 28, 34, 0.35)";
+    ctx.beginPath();
+    ctx.roundRect(-plat.w / 2 + 3, -plat.h / 2 + 5, plat.w, plat.h, 6);
+    ctx.fill();
+
+    ctx.fillStyle = "#8a9aa3";
+    ctx.strokeStyle = "#4ecdc4";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-plat.w / 2, -plat.h / 2, plat.w, plat.h, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Changing pathway barriers
+  for (const gate of changingPathways) {
+    ctx.save();
+    ctx.translate(gate.x, gate.y);
+    ctx.strokeStyle = gate.open ? "rgba(78, 205, 196, 0.7)" : "#ff6b6b";
+    ctx.fillStyle = gate.open ? "rgba(78, 205, 196, 0.14)" : "rgba(255, 107, 107, 0.32)";
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash(gate.open ? [4, 4] : []);
+    ctx.beginPath();
+    ctx.arc(0, 0, gate.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // Additional obstacles (fallen logs / brambles)
+  for (const ob of level2Obstacles) {
+    ctx.save();
+    ctx.translate(ob.x, ob.y);
+    ctx.rotate(ob.rot);
+    ctx.fillStyle = "rgba(10, 28, 22, 0.3)";
+    ctx.beginPath();
+    ctx.ellipse(2, 4, ob.rx, ob.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#5c3f28";
+    ctx.strokeStyle = "#362315";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(-ob.rx, -ob.ry, ob.rx * 2, ob.ry * 2, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Hidden Sunken Shrine (fades in when discovered)
+  if (hiddenLocation.revealed) {
+    ctx.save();
+    ctx.translate(hiddenLocation.x, hiddenLocation.y);
+    ctx.fillStyle = hiddenLocation.claimed
+      ? "rgba(78, 205, 196, 0.25)"
+      : "rgba(255, 226, 122, 0.32)";
+    ctx.strokeStyle = hiddenLocation.claimed ? "#4ecdc4" : "#ffe27a";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, hiddenLocation.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffe27a";
+    ctx.fillText(hiddenLocation.claimed ? "✦" : "🏛", 0, 1);
+    ctx.restore();
+  }
+}
+
+function startLevel2() {
+  resetLevel();
+  state.level = 2;
+  state.remainingTime = 150;
+  hiddenLocation.revealed = false;
+  hiddenLocation.claimed = false;
+  updateHUD();
+}
+
+nextLevelBtn.addEventListener("click", startLevel2);
+
 // Check whether a point stays on the walkable island and clear of obstacles
 function isWalkable(x, y) {
   const pad = explorer.radius;
@@ -810,6 +954,29 @@ function isWalkable(x, y) {
     if (lx * lx + ly * ly < minDist * minDist) return false;
   }
 
+  // 7. Level 2 changing pathways & additional obstacles
+  if (state.level >= 2) {
+    for (const gate of changingPathways) {
+      if (gate.open) continue;
+      const gx = x - gate.x;
+      const gy = y - gate.y;
+      const minDist = gate.r + pad * 0.4;
+      if (gx * gx + gy * gy < minDist * minDist) return false;
+    }
+
+    for (const ob of level2Obstacles) {
+      const ox = x - ob.x;
+      const oy = y - ob.y;
+      const cos = Math.cos(-ob.rot);
+      const sin = Math.sin(-ob.rot);
+      const localX = ox * cos - oy * sin;
+      const localY = ox * sin + oy * cos;
+      const ex = localX / (ob.rx + pad * 0.45);
+      const ey = localY / (ob.ry + pad * 0.45);
+      if (ex * ex + ey * ey < 1) return false;
+    }
+  }
+
   return true;
 }
 
@@ -839,6 +1006,7 @@ function updateCamera(dt) {
 function update(dt) {
   state.elapsedTime += dt;
   state.remainingTime = Math.max(0, state.remainingTime - dt);
+  updateLevel2Elements();
   updateParticles(dt);
   updateHUD();
 
@@ -1842,6 +2010,7 @@ function render() {
     drawGrass();
     drawPondAndStream();
     drawRocks();
+    drawLevel2Elements();
     drawLockedLocations();
     drawClues();
     drawForestTrees();
