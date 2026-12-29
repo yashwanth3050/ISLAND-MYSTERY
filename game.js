@@ -42,6 +42,84 @@ const timeupScore = document.getElementById("timeup-score");
 const timeupClues = document.getElementById("timeup-clues");
 const timeupLevel = document.getElementById("timeup-level");
 const retryLevelBtn = document.getElementById("retry-level-btn");
+const audioToggleBtn = document.getElementById("audio-toggle");
+
+// Lightweight Web Audio API sound engine (no external audio files required)
+const audio = {
+  ctx: null,
+  enabled: false,
+  musicTimer: null,
+  stepTimer: 0,
+  noteIndex: 0,
+  melody: [261.63, 329.63, 392.0, 493.88, 392.0, 329.63, 293.66, 392.0],
+};
+
+function ensureAudioContext() {
+  if (!audio.ctx) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) audio.ctx = new AudioCtx();
+  }
+  if (audio.ctx && audio.ctx.state === "suspended") {
+    audio.ctx.resume();
+  }
+}
+
+function playTone(freq, duration, type = "sine", volume = 0.08) {
+  if (!audio.enabled || !audio.ctx) return;
+  const now = audio.ctx.currentTime;
+  const osc = audio.ctx.createOscillator();
+  const gain = audio.ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+  gain.gain.setValueAtTime(volume, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+  osc.connect(gain);
+  gain.connect(audio.ctx.destination);
+  osc.start(now);
+  osc.stop(now + duration);
+}
+
+function playClueSound() {
+  playTone(523.25, 0.16, "triangle", 0.1);
+  setTimeout(() => playTone(659.25, 0.18, "triangle", 0.1), 80);
+  setTimeout(() => playTone(783.99, 0.28, "triangle", 0.11), 160);
+}
+
+function playPuzzleSuccessSound() {
+  playTone(440, 0.16, "sine", 0.09);
+  setTimeout(() => playTone(554.37, 0.16, "sine", 0.09), 90);
+  setTimeout(() => playTone(659.25, 0.3, "sine", 0.1), 180);
+}
+
+function playPuzzleErrorSound() {
+  playTone(190, 0.18, "sawtooth", 0.05);
+  setTimeout(() => playTone(150, 0.22, "sawtooth", 0.05), 110);
+}
+
+function playFootstepSound() {
+  playTone(110 + Math.random() * 25, 0.045, "triangle", 0.025);
+}
+
+function startBackgroundMusic() {
+  if (audio.musicTimer) return;
+  audio.musicTimer = setInterval(() => {
+    if (!audio.enabled || !state.running) return;
+    const freq = audio.melody[audio.noteIndex % audio.melody.length];
+    audio.noteIndex += 1;
+    playTone(freq, 0.65, "sine", 0.032);
+  }, 680);
+}
+
+audioToggleBtn.addEventListener("click", () => {
+  ensureAudioContext();
+  audio.enabled = !audio.enabled;
+  audioToggleBtn.textContent = audio.enabled ? "Sound: On" : "Sound: Off";
+  audioToggleBtn.setAttribute("aria-pressed", String(audio.enabled));
+  if (audio.enabled) {
+    startBackgroundMusic();
+    playTone(523.25, 0.14, "sine", 0.06);
+  }
+});
 
 // Scale backing store for sharp rendering on high-DPI displays
 function setupCanvas() {
@@ -458,6 +536,7 @@ function triggerInteract() {
     state.cluesCollected += 1;
     state.score += nearby.points;
     spawnCollectBurst(nearby.x, nearby.y);
+    playClueSound();
     updateHUD();
     renderInventory();
 
@@ -684,6 +763,7 @@ function completeLocationPuzzle(loc) {
   if (loc.investigated) return;
   loc.investigated = true;
   state.score += 250;
+  playPuzzleSuccessSound();
   puzzleState.puzzleFeedback = "✓ Puzzle solved! (+250 pts)";
   puzzleState.feedbackType = "success";
   updateHUD();
@@ -721,6 +801,7 @@ function renderLocationPuzzle(loc) {
           }
         } else {
           puzzleState.matchProgress = 0;
+          playPuzzleErrorSound();
           puzzleState.puzzleFeedback = "✗ Wrong symbol — sequence reset!";
           puzzleState.feedbackType = "error";
         }
@@ -754,6 +835,7 @@ function renderLocationPuzzle(loc) {
           }
         } else {
           puzzleState.arrangePicked = [];
+          playPuzzleErrorSound();
           puzzleState.puzzleFeedback = "✗ Wrong order — try again!";
           puzzleState.feedbackType = "error";
         }
@@ -777,6 +859,7 @@ function renderLocationPuzzle(loc) {
         if (year === "1742") {
           completeLocationPuzzle(loc);
         } else {
+          playPuzzleErrorSound();
           puzzleState.puzzleFeedback = "✗ Incorrect — check the Brass Key clue!";
           puzzleState.feedbackType = "error";
           renderLocationPuzzle(loc);
@@ -1331,6 +1414,22 @@ function update(dt) {
 
     explorer.animState = "walk";
     explorer.walkCycle += dt * (4 + (speed / explorer.maxSpeed) * 8);
+
+    // Subtle footstep sound & dust puff while walking
+    audio.stepTimer -= dt;
+    if (audio.stepTimer <= 0) {
+      audio.stepTimer = 0.28;
+      playFootstepSound();
+      particles.push({
+        x: explorer.x,
+        y: explorer.y + 8,
+        vx: (Math.random() - 0.5) * 16,
+        vy: (Math.random() - 0.5) * 12,
+        life: 0.28,
+        maxLife: 0.28,
+        color: "rgba(235, 224, 195, 0.75)",
+      });
+    }
   } else {
     explorer.animState = "idle";
   }
